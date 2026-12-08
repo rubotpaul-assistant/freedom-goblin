@@ -62,6 +62,7 @@ echo "=== Formatting (Prettier) ==="
 PRETTIER_GLOBS=(
     "src/**/*.{ts,tsx}"
     "tests/**/*.{ts,tsx}"
+    "plans/**/*.js"
     "*.{js,json}"
 )
 
