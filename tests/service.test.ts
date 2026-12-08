@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -29,6 +36,14 @@ describe("FreedomService", () => {
       },
       key,
     ).record;
+  it("restricts an existing data directory to the owner", async () => {
+    db.close();
+    chmodSync(dir, 0o755);
+
+    db = openDatabase(join(dir, "private.sqlite"));
+
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+  });
   it("captures note-only input, validates fields, and safely replays", () => {
     const first = service.createDisturbance({ raw_note: "A moment" }, "one");
     expect(first.record.status).toBe("inbox");

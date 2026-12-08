@@ -155,6 +155,7 @@ export function App() {
           method: "PATCH",
           body: JSON.stringify(patch),
         });
+        saveFailed.current = false;
         const active = sessionRef.current;
         if (active?.id === saved.id) {
           const merged = {

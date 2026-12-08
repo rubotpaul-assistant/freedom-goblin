@@ -194,6 +194,52 @@ it("drives the browser application across capture, inbox, reflection, libraries,
   ).toBeTruthy();
 });
 
+it("allows completion after a newer queued answer save recovers from an earlier failure", async () => {
+  let saveAttempts = 0;
+  let completed = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, options?: RequestInit) => {
+      const path = input.replace("/api", "");
+      let data: unknown = {};
+      if (path.startsWith("/unfinished"))
+        data = { items: [disturbance], next_cursor: null };
+      else if (path.startsWith("/patterns"))
+        data = { items: [pattern], next_cursor: null };
+      else if (path.startsWith("/qualities"))
+        data = { items: [quality], next_cursor: null };
+      else if (path.startsWith("/sessions?") || path === "/sessions")
+        data = { items: [], next_cursor: null };
+      else if (path.endsWith("/start")) data = session;
+      else if (path.endsWith("/complete")) {
+        completed = true;
+        data = { ...session, status: "completed" };
+      } else if (path.startsWith("/sessions/") && options?.method === "PATCH") {
+        saveAttempts += 1;
+        if (saveAttempts === 1) throw new Error("temporary save failure");
+        data = { ...session, current_step: 3 };
+      }
+      return { json: async () => ({ ok: true, data }) } as Response;
+    }),
+  );
+
+  render(<App />);
+  await screen.findByText("A UI moment");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Begin or resume reflection" }),
+  );
+  const first = await screen.findByLabelText(/What happened, stated/);
+  const second = screen.getByLabelText(/What was disturbed, triggered/);
+  fireEvent.change(first, { target: { value: "first" } });
+  fireEvent.blur(first);
+  fireEvent.change(second, { target: { value: "second" } });
+  fireEvent.blur(second);
+  fireEvent.click(screen.getByRole("button", { name: "Complete reflection" }));
+
+  await waitFor(() => expect(completed).toBe(true));
+  expect(saveAttempts).toBe(2);
+});
+
 it("covers pagination, snoozed restoration, abandonment, empty values, and visible API errors", async () => {
   let unfinishedPage = 0;
   const snoozed = {

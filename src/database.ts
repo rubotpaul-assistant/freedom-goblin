@@ -1,12 +1,15 @@
 import Database from "better-sqlite3";
-import { mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 export type Sqlite = Database.Database;
 
 export function openDatabase(filename: string): Sqlite {
-  if (filename !== ":memory:")
-    mkdirSync(dirname(filename), { recursive: true, mode: 0o700 });
+  if (filename !== ":memory:") {
+    const dataDirectory = dirname(filename);
+    mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
+    chmodSync(dataDirectory, 0o700);
+  }
   const db = new Database(filename);
   db.pragma("foreign_keys = ON");
   db.pragma("journal_mode = WAL");
