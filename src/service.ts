@@ -374,7 +374,9 @@ export class FreedomService {
           unfinishedStatuses.includes(status),
         ) ?? unfinishedStatuses)
       : options.statuses;
-    if (statuses?.length) {
+    if (options.unfinished && statuses?.length === 0) {
+      where.push("0 = 1");
+    } else if (statuses?.length) {
       where.push(`status IN (${statuses.map(() => "?").join(",")})`);
       values.push(...statuses);
     }

@@ -72,6 +72,16 @@ describe("FreedomService", () => {
     expect(service.snooze(first.id, null).snoozed_until).toBeNull();
     expect(() => service.snooze(first.id, "2026-12-07T00:00:00Z")).toThrow();
   });
+  it("returns no unfinished records when status filters do not overlap", () => {
+    capture();
+
+    expect(
+      service.listDisturbances({
+        unfinished: true,
+        statuses: ["integrated", "closed", "archived"],
+      }).items,
+    ).toEqual([]);
+  });
   it("persists exact nullable answers and enforces lifecycle transitions", () => {
     const item = capture();
     const draft = service.startSession(item.id);
