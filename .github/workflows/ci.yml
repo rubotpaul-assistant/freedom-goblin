@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
   pull-requests: write
 
 jobs:
@@ -44,16 +43,8 @@ jobs:
       - name: Run tests with coverage
         run: npm test -- --coverage
 
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v5
-        with:
-          files: ./coverage/coverage-final.json
-          fail_ci_if_error: true
-          use_oidc: true
-
       - name: Check coverage threshold
-        run: |
-          npm run test:coverage
+        run: npm run test:coverage
 
   build:
     name: Build and Package
