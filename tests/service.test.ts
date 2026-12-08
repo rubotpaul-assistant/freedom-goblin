@@ -362,4 +362,35 @@ describe("FreedomService", () => {
     );
     memory.close();
   });
+  it("exports beyond one page and replays library creation", () => {
+    for (let i = 0; i < 101; i++)
+      service.createDisturbance({ title: `item ${i}` }, `many-${i}`);
+    const pattern = service.createLibrary(
+      "pattern",
+      { name: "Retry safe" },
+      "pattern-key",
+    );
+    expect(
+      service.createLibrary("pattern", { name: "Retry safe" }, "pattern-key")
+        .id,
+    ).toBe(pattern.id);
+    expect(() =>
+      service.createLibrary("pattern", { name: "Changed" }, "pattern-key"),
+    ).toThrow();
+    const artifact = service.exportData("json").path;
+    expect(
+      JSON.parse(readFileSync(join(artifact, "data.json"), "utf8"))
+        .disturbances,
+    ).toHaveLength(101);
+  });
+  it("keeps a newer draft active when older history is deleted", () => {
+    const item = capture();
+    const old = service.startSession(item.id);
+    service.finishSession(old.id, "completed", true);
+    service.transition(item.id, "ready");
+    const draft = service.startSession(item.id);
+    service.deleteSession(old.id);
+    expect(service.getDisturbance(item.id).status).toBe("in_repatterning");
+    expect(service.startSession(item.id).id).toBe(draft.id);
+  });
 });

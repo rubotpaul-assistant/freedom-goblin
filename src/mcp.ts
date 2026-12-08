@@ -176,8 +176,9 @@ for (const type of ["pattern", "quality"] as const) {
     (a) =>
       run(() => {
         const input: Record<string, unknown> = { ...a };
+        const idempotencyKey = a.idempotency_key;
         delete input.idempotency_key;
-        return service.createLibrary(type, input);
+        return service.createLibrary(type, input, idempotencyKey);
       }),
   );
   server.registerTool(
@@ -258,9 +259,9 @@ server.registerTool(
   },
   (a) =>
     run(() => {
-      const target = a.session_id
-        ? { session_id: a.session_id }
-        : { pattern_id: a.pattern_id! };
+      const target: { session_id?: string; pattern_id?: string } = {};
+      if (a.session_id) target.session_id = a.session_id;
+      if (a.pattern_id) target.pattern_id = a.pattern_id;
       service.linkQuality(a.quality_id, target, a.note);
       return { linked: true };
     }),
@@ -278,9 +279,9 @@ server.registerTool(
   },
   (a) =>
     run(() => {
-      const target = a.session_id
-        ? { session_id: a.session_id }
-        : { pattern_id: a.pattern_id! };
+      const target: { session_id?: string; pattern_id?: string } = {};
+      if (a.session_id) target.session_id = a.session_id;
+      if (a.pattern_id) target.pattern_id = a.pattern_id;
       service.unlinkQuality(a.quality_id, target);
       return { unlinked: true };
     }),

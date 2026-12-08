@@ -171,6 +171,12 @@ export class FreedomService {
         parsed.error.issues[0]?.message ?? "Invalid update",
       );
     const current = this.getDisturbance(id);
+    if (parsed.data.status && Object.keys(parsed.data).length > 1)
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        "Change status separately from content fields so each operation is explicit",
+        "status",
+      );
     if (parsed.data.status && parsed.data.status !== current.status)
       return this.transition(id, parsed.data.status);
     const contentPatch = { ...parsed.data };
@@ -263,6 +269,26 @@ export class FreedomService {
   transition(id: string, target: Disturbance["status"]): Disturbance {
     const current = this.getDisturbance(id);
     if (target === current.status) return current;
+    if (target === "in_repatterning") {
+      this.startSession(id);
+      return this.getDisturbance(id);
+    }
+    if (current.status === "in_repatterning" && target === "ready") {
+      const draft = this.db
+        .prepare(
+          "SELECT id FROM sessions WHERE disturbance_id=? AND status='draft'",
+        )
+        .get(id) as { id: string } | undefined;
+      if (!draft)
+        throw new DomainError("CONFLICT", "Active reflection draft not found");
+      this.finishSession(draft.id, "abandoned");
+      return this.getDisturbance(id);
+    }
+    if (target === "integrated")
+      throw new DomainError(
+        "CONFLICT",
+        "Complete a reflection explicitly to mark this disturbance integrated",
+      );
     const allowed: Record<string, string[]> = {
       inbox: ["ready", "closed", "archived", "in_repatterning"],
       ready: ["closed", "archived", "in_repatterning"],
@@ -546,7 +572,8 @@ export class FreedomService {
         ).count,
       );
       if (
-        disturbance.status === "in_repatterning" ||
+        (disturbance.status === "in_repatterning" &&
+          current.status === "draft") ||
         (disturbance.status === "integrated" && completed === 0)
       )
         this.db
@@ -580,8 +607,14 @@ export class FreedomService {
   createLibrary(
     type: "pattern" | "quality",
     input: unknown,
+    idempotencyKey?: string,
   ): Pattern | Quality {
     const parsed = libraryCreate.parse(input);
+    const operation = `create_${type}`;
+    if (idempotencyKey) {
+      const replay = this.getReplay(operation, idempotencyKey, parsed);
+      if (replay) return this.getLibrary(type, replay.entityId);
+    }
     const now = this.now(),
       id = randomUUID();
     if (type === "pattern")
@@ -611,6 +644,8 @@ export class FreedomService {
           now,
           now,
         );
+    if (idempotencyKey)
+      this.receipt(operation, idempotencyKey, parsed, type, id);
     return this.getLibrary(type, id);
   }
   getLibrary(type: "pattern" | "quality", id: string): Pattern | Quality {
@@ -890,7 +925,11 @@ export class FreedomService {
       const path = join(dir, "data.json");
       const payload = {
         schema_version: 1,
-        disturbances: this.listDisturbances({ limit: 100 }).items,
+        disturbances: (
+          this.db
+            .prepare("SELECT * FROM disturbances ORDER BY occurred_at,id")
+            .all() as Row[]
+        ).map((row) => this.disturbance(row)),
         patterns: this.listLibrary("pattern", true).items,
         qualities: this.listLibrary("quality", true).items,
         sessions: this.listSessions().items,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Disturbance, Pattern, Quality, Session } from "./domain.js";
 import "./style.css";
@@ -40,6 +40,8 @@ function App() {
     [patterns, setPatterns] = useState<Pattern[]>([]),
     [qualities, setQualities] = useState<Quality[]>([]),
     [editing, setEditing] = useState<Disturbance | null>(null);
+  const sessionRef = useRef<Session | null>(null);
+  const saveQueue = useRef(Promise.resolve());
   const refresh = () =>
     Promise.all([
       api<{ items: Disturbance[] }>("/unfinished").then((x) =>
@@ -73,24 +75,32 @@ function App() {
   };
   const start = async (id: string) => {
     try {
-      setSession(
-        await api<Session>(`/disturbances/${id}/start`, { method: "POST" }),
-      );
+      const started = await api<Session>(`/disturbances/${id}/start`, {
+        method: "POST",
+      });
+      sessionRef.current = started;
+      setSession(started);
       setTab("reflection");
     } catch (x) {
       setError(x instanceof Error ? x.message : "Could not start");
     }
   };
   const save = async (step: number, value: string) => {
-    if (!session) return;
-    const answers = [...session.answers];
+    const current = sessionRef.current;
+    if (!current) return;
+    const answers = [...current.answers];
     answers[step - 1] = value;
-    setSession(
-      await api<Session>(`/sessions/${session.id}`, {
+    const patch = { answers, current_step: Math.min(6, step + 1) };
+    sessionRef.current = { ...current, ...patch };
+    setSession(sessionRef.current);
+    saveQueue.current = saveQueue.current.then(async () => {
+      const saved = await api<Session>(`/sessions/${current.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ answers, current_step: Math.min(6, step + 1) }),
-      }),
-    );
+        body: JSON.stringify(patch),
+      });
+      sessionRef.current = saved;
+      setSession(saved);
+    });
   };
   return (
     <>
@@ -280,7 +290,18 @@ function App() {
             <History />
           </section>
         )}
-        {tab === "settings" && <Settings />}
+        {tab === "settings" && (
+          <Settings
+            onDeleted={() => {
+              setItems([]);
+              setPatterns([]);
+              setQualities([]);
+              setSession(null);
+              sessionRef.current = null;
+              setEditing(null);
+            }}
+          />
+        )}
         {tab === "help" && (
           <section>
             <h2>Pause and safety</h2>
@@ -319,6 +340,7 @@ function DisturbanceEditor({
   onSave: (patch: Record<string, unknown>) => Promise<void>;
 }) {
   const [form, setForm] = useState(item);
+  const [tagInput, setTagInput] = useState(item.context_tags.join(", "));
   const setText =
     (name: keyof Disturbance) =>
     (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -338,6 +360,10 @@ function DisturbanceEditor({
       <form
         onSubmit={(event) => {
           event.preventDefault();
+          form.context_tags = tagInput
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter(Boolean);
           const names: Array<keyof Disturbance> = [
             "title",
             "raw_note",
@@ -381,16 +407,8 @@ function DisturbanceEditor({
         <label>
           Context tags (comma-separated)
           <input
-            value={form.context_tags.join(", ")}
-            onChange={(event) =>
-              setForm({
-                ...form,
-                context_tags: event.target.value
-                  .split(",")
-                  .map((tag) => tag.trim())
-                  .filter(Boolean),
-              })
-            }
+            value={tagInput}
+            onChange={(event) => setTagInput(event.target.value)}
           />
         </label>
         {details.map(([name, label]) => (
@@ -475,7 +493,7 @@ function History() {
     <p>No reflection sessions yet.</p>
   );
 }
-function Settings() {
+function Settings({ onDeleted }: { onDeleted: () => void }) {
   const [confirmation, setConfirmation] = useState(""),
     [message, setMessage] = useState("");
   return (
@@ -509,9 +527,10 @@ function Settings() {
           void api("/delete-all", {
             method: "POST",
             body: JSON.stringify({ confirmation }),
-          }).then(() =>
-            setMessage("All application-managed user data was deleted."),
-          )
+          }).then(() => {
+            onDeleted();
+            setMessage("All application-managed user data was deleted.");
+          })
         }
       >
         Delete all data
