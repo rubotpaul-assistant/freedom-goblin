@@ -42,6 +42,22 @@ function App() {
     [editing, setEditing] = useState<Disturbance | null>(null);
   const sessionRef = useRef<Session | null>(null);
   const saveQueue = useRef(Promise.resolve());
+  const saveFailed = useRef(false);
+  const loadLibrary = async <T,>(
+    path: string,
+    setter: (items: T[]) => void,
+  ) => {
+    const all: T[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: { items: T[]; next_cursor: string | null } = await api(
+        `${path}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+      );
+      all.push(...page.items);
+      cursor = page.next_cursor;
+    } while (cursor);
+    setter(all);
+  };
   const loadUnfinished = async () => {
     const all: Disturbance[] = [];
     let cursor: string | null = null;
@@ -58,10 +74,8 @@ function App() {
   const refresh = () =>
     Promise.all([
       loadUnfinished(),
-      api<{ items: Pattern[] }>("/patterns").then((x) => setPatterns(x.items)),
-      api<{ items: Quality[] }>("/qualities").then((x) =>
-        setQualities(x.items),
-      ),
+      loadLibrary<Pattern>("/patterns", setPatterns),
+      loadLibrary<Quality>("/qualities", setQualities),
     ]);
   useEffect(() => {
     void refresh();
@@ -104,14 +118,25 @@ function App() {
     const patch = { answers, current_step: Math.min(6, step + 1) };
     sessionRef.current = { ...current, ...patch };
     setSession(sessionRef.current);
-    saveQueue.current = saveQueue.current.then(async () => {
-      const saved = await api<Session>(`/sessions/${current.id}`, {
-        method: "PATCH",
-        body: JSON.stringify(patch),
+    saveFailed.current = false;
+    saveQueue.current = saveQueue.current
+      .catch(() => undefined)
+      .then(async () => {
+        const saved = await api<Session>(`/sessions/${current.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+        });
+        sessionRef.current = saved;
+        setSession(saved);
+      })
+      .catch((reason: unknown) => {
+        saveFailed.current = true;
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : "Reflection save failed; correct the answer and try again",
+        );
       });
-      sessionRef.current = saved;
-      setSession(saved);
-    });
   };
   return (
     <>
@@ -241,6 +266,7 @@ function App() {
                   <button
                     onClick={async () => {
                       await saveQueue.current;
+                      if (saveFailed.current) return;
                       setSession(
                         await api(`/sessions/${session.id}/abandon`, {
                           method: "POST",
@@ -255,6 +281,7 @@ function App() {
                   <button
                     onClick={async () => {
                       await saveQueue.current;
+                      if (saveFailed.current) return;
                       await api(`/sessions/${session.id}/complete`, {
                         method: "POST",
                         body: JSON.stringify({ confirmed: true }),

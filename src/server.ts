@@ -108,11 +108,17 @@ app.post("/api/sessions/:id/complete", async (request) =>
 app.post("/api/sessions/:id/abandon", async (request) =>
   ok(service.finishSession((request.params as { id: string }).id, "abandoned")),
 );
-app.get("/api/patterns", async () => ok(service.listLibrary("pattern", true)));
+app.get("/api/patterns", async (request) => {
+  const q = request.query as { cursor?: string; limit?: number };
+  return ok(service.listLibrary("pattern", true, q.limit, q.cursor));
+});
 app.post("/api/patterns", async (request) =>
   ok(service.createLibrary("pattern", request.body)),
 );
-app.get("/api/qualities", async () => ok(service.listLibrary("quality", true)));
+app.get("/api/qualities", async (request) => {
+  const q = request.query as { cursor?: string; limit?: number };
+  return ok(service.listLibrary("quality", true, q.limit, q.cursor));
+});
 app.post("/api/qualities", async (request) =>
   ok(service.createLibrary("quality", request.body)),
 );
