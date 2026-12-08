@@ -132,6 +132,8 @@ export function App() {
         method: "POST",
         body: JSON.stringify({ idempotency_key: crypto.randomUUID() }),
       });
+      saveFailed.current = false;
+      setError("");
       sessionRef.current = started;
       setSession(started);
       setTab("reflection");
@@ -396,12 +398,21 @@ export function App() {
                 item={editing}
                 onCancel={() => setEditing(null)}
                 onSave={async (patch) => {
-                  await api(`/disturbances/${editing.id}`, {
-                    method: "PATCH",
-                    body: JSON.stringify(patch),
-                  });
-                  setEditing(null);
-                  await refresh();
+                  setError("");
+                  try {
+                    await api(`/disturbances/${editing.id}`, {
+                      method: "PATCH",
+                      body: JSON.stringify(patch),
+                    });
+                    setEditing(null);
+                    await refresh();
+                  } catch (reason) {
+                    setError(
+                      reason instanceof Error
+                        ? reason.message
+                        : "Could not save disturbance details",
+                    );
+                  }
                 }}
               />
             )}

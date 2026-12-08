@@ -446,6 +446,25 @@ describe("FreedomService", () => {
         .disturbances,
     ).toHaveLength(101);
   });
+  it("rolls back library creation when its retry receipt cannot commit", () => {
+    db.exec(`
+      CREATE TRIGGER reject_pattern_receipt
+      BEFORE INSERT ON idempotency
+      WHEN NEW.operation = 'create_pattern'
+      BEGIN
+        SELECT RAISE(ABORT, 'receipt rejected');
+      END;
+    `);
+
+    expect(() =>
+      service.createLibrary(
+        "pattern",
+        { name: "Must be atomic" },
+        "atomic-key",
+      ),
+    ).toThrow();
+    expect(service.listLibrary("pattern").items).toEqual([]);
+  });
   it("keeps a newer draft active when older history is deleted", () => {
     const item = capture();
     const old = service.startSession(item.id);

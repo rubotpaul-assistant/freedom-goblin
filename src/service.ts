@@ -712,42 +712,45 @@ export class FreedomService {
         `Input contains a field unsupported for ${type}`,
       );
     const operation = `create_${type}`;
-    if (idempotencyKey) {
-      const replay = this.getReplay(operation, idempotencyKey, parsed);
-      if (replay) return this.getLibrary(type, replay.entityId);
-    }
     const now = this.now(),
       id = randomUUID();
-    if (type === "pattern")
-      this.db
-        .prepare("INSERT INTO patterns VALUES(?,?,?,?,?,?,?,?,?)")
-        .run(
-          id,
-          parsed.name,
-          parsed.description ?? null,
-          parsed.common_triggers ?? null,
-          parsed.protective_purpose ?? null,
-          parsed.notes ?? null,
-          "active",
-          now,
-          now,
-        );
-    else
-      this.db
-        .prepare("INSERT INTO qualities VALUES(?,?,?,?,?,?,?,?)")
-        .run(
-          id,
-          parsed.name,
-          parsed.description ?? null,
-          parsed.embodiment_cues ?? null,
-          parsed.practices ?? null,
-          "active",
-          now,
-          now,
-        );
-    if (idempotencyKey)
-      this.receipt(operation, idempotencyKey, parsed, type, id);
-    return this.getLibrary(type, id);
+    const create = this.db.transaction(() => {
+      if (idempotencyKey) {
+        const replay = this.getReplay(operation, idempotencyKey, parsed);
+        if (replay) return replay.entityId;
+      }
+      if (type === "pattern")
+        this.db
+          .prepare("INSERT INTO patterns VALUES(?,?,?,?,?,?,?,?,?)")
+          .run(
+            id,
+            parsed.name,
+            parsed.description ?? null,
+            parsed.common_triggers ?? null,
+            parsed.protective_purpose ?? null,
+            parsed.notes ?? null,
+            "active",
+            now,
+            now,
+          );
+      else
+        this.db
+          .prepare("INSERT INTO qualities VALUES(?,?,?,?,?,?,?,?)")
+          .run(
+            id,
+            parsed.name,
+            parsed.description ?? null,
+            parsed.embodiment_cues ?? null,
+            parsed.practices ?? null,
+            "active",
+            now,
+            now,
+          );
+      if (idempotencyKey)
+        this.receipt(operation, idempotencyKey, parsed, type, id);
+      return id;
+    });
+    return this.getLibrary(type, create());
   }
   getLibrary(type: "pattern" | "quality", id: string): Pattern | Quality {
     const row = this.db
@@ -1027,6 +1030,30 @@ export class FreedomService {
   }
   exportData(format: "json" | "csv"): { path: string } {
     const stamp = this.now().replaceAll(":", "-");
+    const snapshot = this.db.transaction(() => ({
+      disturbances: this.db
+        .prepare("SELECT * FROM disturbances ORDER BY occurred_at,id")
+        .all() as Row[],
+      patterns: this.db
+        .prepare("SELECT * FROM patterns ORDER BY name,id")
+        .all() as Row[],
+      qualities: this.db
+        .prepare("SELECT * FROM qualities ORDER BY name,id")
+        .all() as Row[],
+      sessions: this.db
+        .prepare("SELECT * FROM sessions ORDER BY started_at DESC,id")
+        .all() as Row[],
+      attachments: this.db.prepare("SELECT * FROM attachments").all() as Row[],
+      disturbance_patterns: this.db
+        .prepare("SELECT * FROM disturbance_patterns")
+        .all() as Row[],
+      session_qualities: this.db
+        .prepare("SELECT * FROM session_qualities")
+        .all() as Row[],
+      pattern_qualities: this.db
+        .prepare("SELECT * FROM pattern_qualities")
+        .all() as Row[],
+    }))();
     if (format === "json") {
       const dir = join(this.dataDir, "exports", `freedom-${stamp}-json`);
       mkdirSync(join(dir, "attachments"), {
@@ -1036,33 +1063,15 @@ export class FreedomService {
       const path = join(dir, "data.json");
       const payload = {
         schema_version: 1,
-        disturbances: (
-          this.db
-            .prepare("SELECT * FROM disturbances ORDER BY occurred_at,id")
-            .all() as Row[]
-        ).map((row) => this.disturbance(row)),
-        patterns: this.db
-          .prepare("SELECT * FROM patterns ORDER BY name,id")
-          .all(),
-        qualities: this.db
-          .prepare("SELECT * FROM qualities ORDER BY name,id")
-          .all(),
-        sessions: (
-          this.db
-            .prepare("SELECT * FROM sessions ORDER BY started_at DESC,id")
-            .all() as Row[]
-        ).map((row) => this.session(row)),
-        attachments: this.db.prepare("SELECT * FROM attachments").all(),
+        disturbances: snapshot.disturbances.map((row) => this.disturbance(row)),
+        patterns: snapshot.patterns,
+        qualities: snapshot.qualities,
+        sessions: snapshot.sessions.map((row) => this.session(row)),
+        attachments: snapshot.attachments,
         relationships: {
-          disturbance_patterns: this.db
-            .prepare("SELECT * FROM disturbance_patterns")
-            .all(),
-          session_qualities: this.db
-            .prepare("SELECT * FROM session_qualities")
-            .all(),
-          pattern_qualities: this.db
-            .prepare("SELECT * FROM pattern_qualities")
-            .all(),
+          disturbance_patterns: snapshot.disturbance_patterns,
+          session_qualities: snapshot.session_qualities,
+          pattern_qualities: snapshot.pattern_qualities,
         },
       };
       writeFileSync(path, JSON.stringify(payload, null, 2), { mode: 0o600 });
@@ -1081,7 +1090,7 @@ export class FreedomService {
     }
     const dir = join(this.dataDir, "exports", `freedom-${stamp}`);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    for (const table of [
+    const tables = [
       "disturbances",
       "patterns",
       "qualities",
@@ -1090,8 +1099,9 @@ export class FreedomService {
       "disturbance_patterns",
       "session_qualities",
       "pattern_qualities",
-    ]) {
-      const rows = this.db.prepare(`SELECT * FROM ${table}`).all() as Row[];
+    ] as const;
+    for (const table of tables) {
+      const rows = snapshot[table];
       const headers = rows[0] ? Object.keys(rows[0]) : [];
       const cell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
       writeFileSync(
@@ -1105,9 +1115,9 @@ export class FreedomService {
     }
     const attachmentsDir = join(dir, "attachments");
     mkdirSync(attachmentsDir, { recursive: true, mode: 0o700 });
-    const managedAttachments = this.db
-      .prepare("SELECT filename FROM attachments WHERE filename IS NOT NULL")
-      .all() as Row[];
+    const managedAttachments = snapshot.attachments.filter(
+      (attachment) => attachment.filename !== null,
+    );
     for (const attachment of managedAttachments) {
       const filename = basename(String(attachment.filename));
       copyFileSync(

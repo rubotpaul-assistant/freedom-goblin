@@ -240,6 +240,117 @@ it("allows completion after a newer queued answer save recovers from an earlier 
   expect(saveAttempts).toBe(2);
 });
 
+it("scopes save failures to one reflection and displays editor validation errors", async () => {
+  const secondDisturbance = {
+    ...disturbance,
+    id: "00000000-0000-4000-8000-000000000005",
+    raw_note: "Another UI moment",
+  };
+  let completed = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, options?: RequestInit) => {
+      const path = input.replace("/api", "");
+      if (path.startsWith("/unfinished"))
+        return {
+          json: async () => ({
+            ok: true,
+            data: {
+              items: [disturbance, secondDisturbance],
+              next_cursor: null,
+            },
+          }),
+        } as Response;
+      if (path.startsWith("/patterns") || path.startsWith("/qualities"))
+        return {
+          json: async () => ({
+            ok: true,
+            data: { items: [], next_cursor: null },
+          }),
+        } as Response;
+      if (path === `/disturbances/${disturbance.id}`)
+        return {
+          json: async () => ({
+            ok: false,
+            error: { message: "Title is too long" },
+          }),
+        } as Response;
+      if (path.endsWith("/start")) {
+        const disturbanceId = path.split("/")[2]!;
+        return {
+          json: async () => ({
+            ok: true,
+            data: {
+              ...session,
+              id:
+                disturbanceId === disturbance.id
+                  ? session.id
+                  : "00000000-0000-4000-8000-000000000006",
+              disturbance_id: disturbanceId,
+            },
+          }),
+        } as Response;
+      }
+      if (path === `/sessions/${session.id}` && options?.method === "PATCH")
+        return {
+          json: async () => ({
+            ok: false,
+            error: { message: "Answer is too long" },
+          }),
+        } as Response;
+      if (path.endsWith("/complete")) {
+        completed = true;
+        return {
+          json: async () => ({
+            ok: true,
+            data: { ...session, status: "completed" },
+          }),
+        } as Response;
+      }
+      if (path.startsWith("/sessions"))
+        return {
+          json: async () => ({
+            ok: true,
+            data: { items: [], next_cursor: null },
+          }),
+        } as Response;
+      return { json: async () => ({ ok: true, data: {} }) } as Response;
+    }),
+  );
+
+  render(<App />);
+  await screen.findByText("A UI moment");
+  fireEvent.click(screen.getAllByRole("button", { name: "Edit details" })[0]!);
+  fireEvent.change(screen.getByLabelText("Title"), {
+    target: { value: "Still editable" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Title is too long",
+  );
+  expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
+    "Still editable",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Begin or resume reflection" })[0]!,
+  );
+  const answer = await screen.findByLabelText(/What happened, stated/);
+  fireEvent.change(answer, { target: { value: "too much" } });
+  fireEvent.blur(answer);
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Answer is too long",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Pause and exit" }));
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Begin or resume reflection" })[1]!,
+  );
+  await screen.findByText("Step 1 of 6. Every answer is optional.");
+  fireEvent.click(screen.getByRole("button", { name: "Complete reflection" }));
+  await waitFor(() => expect(completed).toBe(true));
+});
+
 it("covers pagination, snoozed restoration, abandonment, empty values, and visible API errors", async () => {
   let unfinishedPage = 0;
   const snoozed = {
