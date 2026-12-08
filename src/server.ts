@@ -48,11 +48,30 @@ app.setErrorHandler((error, _request, reply) => {
     });
 });
 const ok = (data: unknown) => ({ ok: true, data });
+const queryOptions = (query: Record<string, unknown>) => ({
+  ...(typeof query.cursor === "string" ? { cursor: query.cursor } : {}),
+  ...(typeof query.limit === "string" ? { limit: Number(query.limit) } : {}),
+});
 app.get("/api/disturbances", async (request) =>
   ok(
-    service.listDisturbances(
-      request.query as Parameters<typeof service.listDisturbances>[0],
-    ),
+    service.listDisturbances({
+      ...queryOptions(request.query as Record<string, unknown>),
+      ...(() => {
+        const q = request.query as Record<string, unknown>;
+        return {
+          ...(typeof q.statuses === "string"
+            ? { statuses: q.statuses.split(",") }
+            : {}),
+          ...(typeof q.intensity === "string"
+            ? { intensity: Number(q.intensity) }
+            : {}),
+          ...(typeof q.include_snoozed === "string"
+            ? { include_snoozed: q.include_snoozed === "true" }
+            : {}),
+          ...(typeof q.tag === "string" ? { tag: q.tag } : {}),
+        };
+      })(),
+    }),
   ),
 );
 app.post("/api/disturbances", async (request) => {
@@ -76,7 +95,10 @@ app.delete("/api/disturbances/:id", async (request) =>
 app.get("/api/unfinished", async (request) =>
   ok(
     service.listDisturbances({
-      ...(request.query as { cursor?: string; limit?: number }),
+      ...queryOptions(request.query as Record<string, unknown>),
+      ...((request.query as Record<string, unknown>).include_snoozed === "true"
+        ? { include_snoozed: true }
+        : {}),
       unfinished: true,
     }),
   ),
@@ -88,8 +110,16 @@ app.post("/api/disturbances/:id/close", async (request) =>
   ok(service.close((request.params as { id: string }).id)),
 );
 app.get("/api/sessions", async (request) => {
-  const q = request.query as { disturbance_id?: string; status?: string };
-  return ok(service.listSessions(q.disturbance_id, q.status));
+  const q = request.query as Record<string, unknown>;
+  const options = queryOptions(q);
+  return ok(
+    service.listSessions(
+      typeof q.disturbance_id === "string" ? q.disturbance_id : undefined,
+      typeof q.status === "string" ? q.status : undefined,
+      options.limit,
+      options.cursor,
+    ),
+  );
 });
 app.patch("/api/sessions/:id", async (request) =>
   ok(

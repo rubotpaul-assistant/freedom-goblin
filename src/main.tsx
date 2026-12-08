@@ -286,6 +286,8 @@ function App() {
                         method: "POST",
                         body: JSON.stringify({ confirmed: true }),
                       });
+                      setSession(null);
+                      sessionRef.current = null;
                       await refresh();
                       setTab("history");
                     }}
@@ -516,7 +518,19 @@ function Library({
 function History() {
   const [items, setItems] = useState<Session[]>([]);
   useEffect(() => {
-    void api<{ items: Session[] }>("/sessions").then((x) => setItems(x.items));
+    void (async () => {
+      const all: Session[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: { items: Session[]; next_cursor: string | null } =
+          await api(
+            `/sessions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+          );
+        all.push(...page.items);
+        cursor = page.next_cursor;
+      } while (cursor);
+      setItems(all);
+    })();
   }, []);
   return items.length ? (
     <>
