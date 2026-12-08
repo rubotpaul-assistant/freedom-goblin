@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -263,6 +264,18 @@ describe("FreedomService", () => {
         "text/plain",
       ),
     ).toThrow();
+    const outside = join(dir, "outside.txt");
+    writeFileSync(outside, "outside");
+    symlinkSync(outside, join(imports, "outside-link.txt"));
+    expect(() =>
+      service.importAttachment(
+        item.id,
+        "symlink",
+        join(imports, "outside-link.txt"),
+        imports,
+        "text/plain",
+      ),
+    ).toThrowError(DomainError);
   });
   it("exports complete data and deletes all application-managed records", () => {
     const item = capture();

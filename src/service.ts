@@ -3,10 +3,11 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Sqlite } from "./database.js";
 import {
   DomainError,
@@ -943,9 +944,20 @@ export class FreedomService {
     mediaType: string,
   ): Attachment {
     this.getDisturbance(disturbanceId);
-    const source = resolve(sourcePath),
-      root = resolve(allowedImportRoot);
-    if (!source.startsWith(`${root}/`) || !existsSync(source))
+    if (!existsSync(sourcePath) || !existsSync(allowedImportRoot))
+      throw new DomainError(
+        "UNAUTHORIZED",
+        "Files may only be imported from the configured import directory",
+      );
+    const source = realpathSync(sourcePath),
+      root = realpathSync(allowedImportRoot),
+      relativeSource = relative(root, source);
+    if (
+      !relativeSource ||
+      relativeSource === ".." ||
+      relativeSource.startsWith(`..${sep}`) ||
+      isAbsolute(relativeSource)
+    )
       throw new DomainError(
         "UNAUTHORIZED",
         "Files may only be imported from the configured import directory",
