@@ -496,7 +496,18 @@ export class FreedomService {
           "SELECT * FROM sessions WHERE disturbance_id=? AND status='draft'",
         )
         .get(disturbanceId) as Row | undefined;
-      if (row) return this.session(row);
+      if (row) {
+        const resumed = this.session(row);
+        if (idempotencyKey)
+          this.receipt(
+            "start_repatterning",
+            idempotencyKey,
+            { disturbanceId },
+            "session",
+            resumed.id,
+          );
+        return resumed;
+      }
     }
     if (!["inbox", "ready"].includes(disturbance.status))
       throw new DomainError(

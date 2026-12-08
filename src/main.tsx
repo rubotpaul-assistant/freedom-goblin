@@ -155,9 +155,15 @@ function App() {
           method: "PATCH",
           body: JSON.stringify(patch),
         });
-        if (sessionRef.current?.id === saved.id) {
-          sessionRef.current = saved;
-          setSession(saved);
+        const active = sessionRef.current;
+        if (active?.id === saved.id) {
+          const merged = {
+            ...saved,
+            answers: active.answers,
+            current_step: Math.max(saved.current_step, active.current_step),
+          };
+          sessionRef.current = merged;
+          setSession(merged);
         }
       })
       .catch((reason: unknown) => {
@@ -810,6 +816,17 @@ function History() {
             Started {new Date(x.started_at).toLocaleString()} · step{" "}
             {x.current_step}
           </p>
+          <details>
+            <summary>Read reflection</summary>
+            <ol>
+              {questions.map((question, index) => (
+                <li key={question}>
+                  <strong>{question}</strong>
+                  <p>{x.answers[index] || "No answer recorded."}</p>
+                </li>
+              ))}
+            </ol>
+          </details>
         </article>
       ))}
     </>

@@ -24,6 +24,21 @@ test("captures and resumes a reflection", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("shows completed answers in reflection history", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "capture" }).click();
+  await page.getByLabel("What is present?").fill("A completed reflection");
+  await page.getByRole("button", { name: "Save to inbox" }).click();
+  await page
+    .getByRole("button", { name: "Begin or resume reflection" })
+    .click();
+  await page.getByLabel(/What happened, stated/).fill("The saved plain facts");
+  await page.getByLabel(/What happened, stated/).blur();
+  await page.getByRole("button", { name: "Complete reflection" }).click();
+  await page.getByText("Read reflection").click();
+  await expect(page.getByText("The saved plain facts")).toBeVisible();
+});
+
 test("shows user-authority safety copy", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "help" }).click();

@@ -440,7 +440,9 @@ describe("FreedomService", () => {
   });
   it("paginates libraries and sessions and replays reflection starts", () => {
     const item = capture();
-    const started = service.startSession(item.id, "start-key");
+    const started = service.startSession(item.id);
+    expect(service.startSession(item.id, "start-key").id).toBe(started.id);
+    service.finishSession(started.id, "abandoned");
     expect(service.startSession(item.id, "start-key").id).toBe(started.id);
     expect(() =>
       service.startSession(capture("other", "other").id, "start-key"),
