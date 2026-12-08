@@ -10,7 +10,7 @@ This checklist maps the product specification to observable verification. Result
 - [x] Attachments reject arbitrary host paths; deletion removes managed files and metadata.
 - [x] Disturbance creation replay is safe and changed payloads conflict.
 - [x] Export JSON/CSV contains records and relationships; full deletion works.
-- [ ] UI supports capture, inbox, editor, reflection, libraries, history, safety help, and settings.
+- [x] UI supports capture, inbox, editor, reflection, libraries, history, safety help, and settings (`tests/browser.spec.ts`).
 - [x] HTTP and MCP call the same service/database; browser-origin mutation protection is implemented.
 - [x] MCP discovery and representative calls pass through the official SDK stdio transport (`tests/mcp.test.ts`).
 - [x] Private text is absent from application logs, URLs, telemetry, and external requests.
@@ -19,9 +19,9 @@ This checklist maps the product specification to observable verification. Result
 
 ## Verification results
 
-- `./scripts/test.sh --coverage`: pass — 15 tests; 98%+ statements, 95%+ branches, 100% functions/lines on covered domain/database files.
+- `./scripts/check-all.sh`: pass on `49386209128d57114feb1a641e2292f9a70f3355` — lint, formatting, typecheck, 22 tests, 94.02% statements, 92.09% branches, build, and dependency audit.
 - `npx vitest run tests/mcp.test.ts`: pass — official SDK discovery and calls over stdio.
-- `npm run test:e2e`: locally blocked before test execution because this host lacks `libatk-1.0.so.0`; `npx playwright install-deps chromium` cannot obtain sudo. CI installs browser/system dependencies explicitly and is the authoritative browser gate.
+- `npm run test:e2e`: four browser acceptance scenarios pass in GitHub Actions on `49386209128d57114feb1a641e2292f9a70f3355`. Local execution is blocked before test execution because this host lacks `libatk-1.0.so.0`; CI installs browser/system dependencies explicitly and is the authoritative browser gate.
 
 ## Baseline
 
