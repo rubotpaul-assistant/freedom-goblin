@@ -291,6 +291,8 @@ export class FreedomService {
       this.finishSession(draft.id, "abandoned");
       return this.getDisturbance(id);
     }
+    if (current.status === "in_repatterning" && target === "closed")
+      return this.close(id);
     if (
       target === "integrated" &&
       !(current.status === "archived" && current.archived_from === "integrated")

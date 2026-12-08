@@ -331,7 +331,10 @@ describe("FreedomService", () => {
     expect(() =>
       service.updateSession(active.id, { current_step: 0 }),
     ).toThrow();
-    service.finishSession(active.id, "abandoned");
+    expect(
+      service.updateDisturbance(inbox.id, { status: "closed" }).status,
+    ).toBe("closed");
+    expect(service.getSession(active.id).status).toBe("abandoned");
     expect(() =>
       service.updateSession(active.id, { current_step: 2 }),
     ).toThrow();
