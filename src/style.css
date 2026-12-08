@@ -84,13 +84,29 @@ label {
   font-weight: 650;
 }
 input,
-textarea {
+textarea,
+select {
   font: inherit;
   padding: 0.75rem;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
   background: white;
   color: var(--ink);
+}
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+.filters .actions {
+  align-items: end;
+}
+.checkbox {
+  display: flex;
+  align-items: center;
 }
 textarea {
   min-height: 8rem;
@@ -126,7 +142,8 @@ footer {
 }
 button:focus-visible,
 input:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+select:focus-visible {
   outline: 0.2rem solid #e9a826;
   outline-offset: 0.15rem;
 }
@@ -141,7 +158,8 @@ textarea:focus-visible {
   }
   article,
   input,
-  textarea {
+  textarea,
+  select {
     background: #19302d;
     color: var(--ink);
   }

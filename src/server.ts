@@ -52,26 +52,29 @@ const queryOptions = (query: Record<string, unknown>) => ({
   ...(typeof query.cursor === "string" ? { cursor: query.cursor } : {}),
   ...(typeof query.limit === "string" ? { limit: Number(query.limit) } : {}),
 });
+const disturbanceQueryOptions = (query: Record<string, unknown>) => ({
+  ...queryOptions(query),
+  ...(typeof query.statuses === "string"
+    ? { statuses: query.statuses.split(",") }
+    : {}),
+  ...(typeof query.intensity === "string"
+    ? { intensity: Number(query.intensity) }
+    : {}),
+  ...(typeof query.include_snoozed === "string"
+    ? { include_snoozed: query.include_snoozed === "true" }
+    : {}),
+  ...(typeof query.tag === "string" ? { tag: query.tag } : {}),
+  ...(typeof query.start === "string" ? { start: query.start } : {}),
+  ...(typeof query.end === "string" ? { end: query.end } : {}),
+  ...(typeof query.pattern_id === "string"
+    ? { pattern_id: query.pattern_id }
+    : {}),
+});
 app.get("/api/disturbances", async (request) =>
   ok(
-    service.listDisturbances({
-      ...queryOptions(request.query as Record<string, unknown>),
-      ...(() => {
-        const q = request.query as Record<string, unknown>;
-        return {
-          ...(typeof q.statuses === "string"
-            ? { statuses: q.statuses.split(",") }
-            : {}),
-          ...(typeof q.intensity === "string"
-            ? { intensity: Number(q.intensity) }
-            : {}),
-          ...(typeof q.include_snoozed === "string"
-            ? { include_snoozed: q.include_snoozed === "true" }
-            : {}),
-          ...(typeof q.tag === "string" ? { tag: q.tag } : {}),
-        };
-      })(),
-    }),
+    service.listDisturbances(
+      disturbanceQueryOptions(request.query as Record<string, unknown>),
+    ),
   ),
 );
 app.post("/api/disturbances", async (request) => {
@@ -95,17 +98,28 @@ app.delete("/api/disturbances/:id", async (request) =>
 app.get("/api/unfinished", async (request) =>
   ok(
     service.listDisturbances({
-      ...queryOptions(request.query as Record<string, unknown>),
-      ...((request.query as Record<string, unknown>).include_snoozed === "true"
-        ? { include_snoozed: true }
-        : {}),
+      ...disturbanceQueryOptions(request.query as Record<string, unknown>),
       unfinished: true,
     }),
   ),
 );
-app.post("/api/disturbances/:id/start", async (request) =>
-  ok(service.startSession((request.params as { id: string }).id)),
+app.post("/api/disturbances/:id/snooze", async (request) =>
+  ok(
+    service.snooze(
+      (request.params as { id: string }).id,
+      (request.body as { snoozed_until: string | null }).snoozed_until,
+    ),
+  ),
 );
+app.post("/api/disturbances/:id/start", async (request) => {
+  const body = (request.body ?? {}) as { idempotency_key?: string };
+  return ok(
+    service.startSession(
+      (request.params as { id: string }).id,
+      body.idempotency_key,
+    ),
+  );
+});
 app.post("/api/disturbances/:id/close", async (request) =>
   ok(service.close((request.params as { id: string }).id)),
 );
@@ -155,15 +169,45 @@ app.get("/api/patterns", async (request) => {
   const q = request.query as { cursor?: string; limit?: number };
   return ok(service.listLibrary("pattern", true, q.limit, q.cursor));
 });
-app.post("/api/patterns", async (request) =>
-  ok(service.createLibrary("pattern", request.body)),
+app.post("/api/patterns", async (request) => {
+  const { idempotency_key, ...input } = request.body as Record<string, unknown>;
+  return ok(
+    service.createLibrary("pattern", input, String(idempotency_key ?? "")),
+  );
+});
+app.patch("/api/patterns/:id", async (request) =>
+  ok(
+    service.updateLibrary(
+      "pattern",
+      (request.params as { id: string }).id,
+      request.body as Record<string, unknown>,
+    ),
+  ),
+);
+app.delete("/api/patterns/:id", async (request) =>
+  ok(service.deleteLibrary("pattern", (request.params as { id: string }).id)),
 );
 app.get("/api/qualities", async (request) => {
   const q = request.query as { cursor?: string; limit?: number };
   return ok(service.listLibrary("quality", true, q.limit, q.cursor));
 });
-app.post("/api/qualities", async (request) =>
-  ok(service.createLibrary("quality", request.body)),
+app.post("/api/qualities", async (request) => {
+  const { idempotency_key, ...input } = request.body as Record<string, unknown>;
+  return ok(
+    service.createLibrary("quality", input, String(idempotency_key ?? "")),
+  );
+});
+app.patch("/api/qualities/:id", async (request) =>
+  ok(
+    service.updateLibrary(
+      "quality",
+      (request.params as { id: string }).id,
+      request.body as Record<string, unknown>,
+    ),
+  ),
+);
+app.delete("/api/qualities/:id", async (request) =>
+  ok(service.deleteLibrary("quality", (request.params as { id: string }).id)),
 );
 app.post("/api/export", async (request) =>
   ok(service.exportData((request.body as { format: "json" | "csv" }).format)),

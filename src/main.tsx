@@ -11,6 +11,24 @@ type Tab =
   | "history"
   | "settings"
   | "help";
+type InboxFilters = {
+  status: string;
+  intensity: string;
+  tag: string;
+  start: string;
+  end: string;
+  patternId: string;
+  includeSnoozed: boolean;
+};
+const emptyFilters: InboxFilters = {
+  status: "",
+  intensity: "",
+  tag: "",
+  start: "",
+  end: "",
+  patternId: "",
+  includeSnoozed: false,
+};
 const questions = [
   "What happened, stated as plainly as possible?",
   "What was disturbed, triggered, resisted, or closed?",
@@ -39,7 +57,8 @@ function App() {
     [session, setSession] = useState<Session | null>(null),
     [patterns, setPatterns] = useState<Pattern[]>([]),
     [qualities, setQualities] = useState<Quality[]>([]),
-    [editing, setEditing] = useState<Disturbance | null>(null);
+    [editing, setEditing] = useState<Disturbance | null>(null),
+    [filters, setFilters] = useState<InboxFilters>(emptyFilters);
   const sessionRef = useRef<Session | null>(null);
   const saveQueue = useRef(Promise.resolve());
   const saveFailed = useRef(false);
@@ -58,14 +77,22 @@ function App() {
     } while (cursor);
     setter(all);
   };
-  const loadUnfinished = async () => {
+  const loadUnfinished = async (selected = filters) => {
     const all: Disturbance[] = [];
     let cursor: string | null = null;
     do {
+      const query = new URLSearchParams();
+      if (cursor) query.set("cursor", cursor);
+      if (selected.status) query.set("statuses", selected.status);
+      if (selected.intensity) query.set("intensity", selected.intensity);
+      if (selected.tag.trim()) query.set("tag", selected.tag.trim());
+      if (selected.start)
+        query.set("start", new Date(selected.start).toISOString());
+      if (selected.end) query.set("end", new Date(selected.end).toISOString());
+      if (selected.patternId) query.set("pattern_id", selected.patternId);
+      if (selected.includeSnoozed) query.set("include_snoozed", "true");
       const page: { items: Disturbance[]; next_cursor: string | null } =
-        await api(
-          `/unfinished${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
-        );
+        await api(`/unfinished${query.size ? `?${query.toString()}` : ""}`);
       all.push(...page.items);
       cursor = page.next_cursor;
     } while (cursor);
@@ -103,6 +130,7 @@ function App() {
       await saveQueue.current;
       const started = await api<Session>(`/disturbances/${id}/start`, {
         method: "POST",
+        body: JSON.stringify({ idempotency_key: crypto.randomUUID() }),
       });
       sessionRef.current = started;
       setSession(started);
@@ -199,6 +227,120 @@ function App() {
             <p className="quiet">
               Oldest first. Snoozing changes visibility, not status.
             </p>
+            <form
+              className="filters"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void loadUnfinished(filters).catch((reason: unknown) =>
+                  setError(
+                    reason instanceof Error
+                      ? reason.message
+                      : "Could not apply inbox filters",
+                  ),
+                );
+              }}
+            >
+              <label>
+                Status
+                <select
+                  value={filters.status}
+                  onChange={(event) =>
+                    setFilters({ ...filters, status: event.target.value })
+                  }
+                >
+                  <option value="">Any unfinished status</option>
+                  <option value="inbox">Inbox</option>
+                  <option value="ready">Ready</option>
+                  <option value="in_repatterning">In reflection</option>
+                </select>
+              </label>
+              <label>
+                Intensity
+                <select
+                  value={filters.intensity}
+                  onChange={(event) =>
+                    setFilters({ ...filters, intensity: event.target.value })
+                  }
+                >
+                  <option value="">Any intensity</option>
+                  {[0, 1, 2, 3, 4].map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Context tag
+                <input
+                  value={filters.tag}
+                  onChange={(event) =>
+                    setFilters({ ...filters, tag: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                From
+                <input
+                  type="datetime-local"
+                  value={filters.start}
+                  onChange={(event) =>
+                    setFilters({ ...filters, start: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Until
+                <input
+                  type="datetime-local"
+                  value={filters.end}
+                  onChange={(event) =>
+                    setFilters({ ...filters, end: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Linked pattern
+                <select
+                  value={filters.patternId}
+                  onChange={(event) =>
+                    setFilters({ ...filters, patternId: event.target.value })
+                  }
+                >
+                  <option value="">Any pattern</option>
+                  {patterns.map((pattern) => (
+                    <option key={pattern.id} value={pattern.id}>
+                      {pattern.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={filters.includeSnoozed}
+                  onChange={(event) =>
+                    setFilters({
+                      ...filters,
+                      includeSnoozed: event.target.checked,
+                    })
+                  }
+                />
+                Include snoozed
+              </label>
+              <div className="actions">
+                <button>Apply filters</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilters(emptyFilters);
+                    void loadUnfinished(emptyFilters);
+                  }}
+                >
+                  Clear filters
+                </button>
+              </div>
+            </form>
             {!items.length ? (
               <p>
                 Your inbox is clear. Capture something whenever it serves you.
@@ -212,6 +354,28 @@ function App() {
                   </p>
                   <div className="actions">
                     <button onClick={() => setEditing(x)}>Edit details</button>
+                    <button
+                      onClick={async () => {
+                        const snoozed =
+                          x.snoozed_until &&
+                          new Date(x.snoozed_until) > new Date();
+                        await api(`/disturbances/${x.id}/snooze`, {
+                          method: "POST",
+                          body: JSON.stringify({
+                            snoozed_until: snoozed
+                              ? null
+                              : new Date(
+                                  Date.now() + 24 * 60 * 60 * 1000,
+                                ).toISOString(),
+                          }),
+                        });
+                        await loadUnfinished();
+                      }}
+                    >
+                      {x.snoozed_until && new Date(x.snoozed_until) > new Date()
+                        ? "Unsnooze"
+                        : "Snooze one day"}
+                    </button>
                     <button onClick={() => void start(x.id)}>
                       Begin or resume reflection
                     </button>
@@ -313,29 +477,39 @@ function App() {
         {tab === "patterns" && (
           <Library
             title="Patterns"
+            path="patterns"
             items={patterns}
             fields="Triggers, protective purpose, and notes remain yours to name."
             onAdd={async (name) => {
               await api("/patterns", {
                 method: "POST",
-                body: JSON.stringify({ name }),
+                body: JSON.stringify({
+                  name,
+                  idempotency_key: crypto.randomUUID(),
+                }),
               });
               await refresh();
             }}
+            onChanged={refresh}
           />
         )}
         {tab === "qualities" && (
           <Library
             title="Openhearted qualities"
+            path="qualities"
             items={qualities}
             fields="Examples: curiosity, patience, courage, tenderness, discernment, honesty, receptivity, equanimity."
             onAdd={async (name) => {
               await api("/qualities", {
                 method: "POST",
-                body: JSON.stringify({ name }),
+                body: JSON.stringify({
+                  name,
+                  idempotency_key: crypto.randomUUID(),
+                }),
               });
               await refresh();
             }}
+            onChanged={refresh}
           />
         )}
         {tab === "history" && (
@@ -487,16 +661,23 @@ function DisturbanceEditor({
 
 function Library({
   title,
+  path,
   items,
   fields,
   onAdd,
+  onChanged,
 }: {
   title: string;
+  path: "patterns" | "qualities";
   items: Array<Pattern | Quality>;
   fields: string;
   onAdd: (name: string) => Promise<void>;
+  onChanged: () => Promise<unknown>;
 }) {
   const [name, setName] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState("");
+  const [editingDescription, setEditingDescription] = useState("");
   return (
     <section>
       <h2>{title}</h2>
@@ -519,8 +700,85 @@ function Library({
       </form>
       {items.map((x) => (
         <article key={x.id}>
-          <h3>{x.name}</h3>
-          <p>{x.description || "No description yet."}</p>
+          {editingId === x.id ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void api(`/${path}/${x.id}`, {
+                  method: "PATCH",
+                  body: JSON.stringify({
+                    name: editingName,
+                    description: editingDescription || null,
+                  }),
+                }).then(async () => {
+                  setEditingId(null);
+                  await onChanged();
+                });
+              }}
+            >
+              <label>
+                Name
+                <input
+                  required
+                  value={editingName}
+                  onChange={(event) => setEditingName(event.target.value)}
+                />
+              </label>
+              <label>
+                Description
+                <textarea
+                  value={editingDescription}
+                  onChange={(event) =>
+                    setEditingDescription(event.target.value)
+                  }
+                />
+              </label>
+              <div className="actions">
+                <button type="button" onClick={() => setEditingId(null)}>
+                  Cancel
+                </button>
+                <button>Save library item</button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <h3>{x.name}</h3>
+              <p>{x.description || "No description yet."}</p>
+              <div className="actions">
+                <button
+                  onClick={() => {
+                    setEditingId(x.id);
+                    setEditingName(x.name);
+                    setEditingDescription(x.description ?? "");
+                  }}
+                >
+                  Edit
+                </button>
+                <button
+                  onClick={() =>
+                    void api(`/${path}/${x.id}`, {
+                      method: "PATCH",
+                      body: JSON.stringify({
+                        status: x.status === "active" ? "archived" : "active",
+                      }),
+                    }).then(onChanged)
+                  }
+                >
+                  {x.status === "active" ? "Archive" : "Restore"}
+                </button>
+                <button
+                  className="danger"
+                  onClick={() =>
+                    void api(`/${path}/${x.id}`, {
+                      method: "DELETE",
+                    }).then(onChanged)
+                  }
+                >
+                  Delete
+                </button>
+              </div>
+            </>
+          )}
         </article>
       ))}
     </section>

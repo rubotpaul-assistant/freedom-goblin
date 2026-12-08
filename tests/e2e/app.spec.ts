@@ -32,3 +32,54 @@ test("shows user-authority safety copy", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByText(/not therapy, diagnosis/)).toBeVisible();
 });
+
+test("filters and snoozes inbox items", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "capture" }).click();
+  await page.getByLabel("What is present?").fill("Filter me");
+  await page.getByRole("button", { name: "Save to inbox" }).click();
+
+  await page.getByLabel("Status").selectOption("ready");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByText("Filter me")).not.toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByText("Filter me")).toBeVisible();
+
+  await page.getByRole("button", { name: "Snooze one day" }).click();
+  await expect(page.getByText("Filter me")).not.toBeVisible();
+  await page.getByLabel("Include snoozed").check();
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByText("Filter me")).toBeVisible();
+  await page.getByRole("button", { name: "Unsnooze" }).click();
+  await expect(
+    page.getByRole("button", { name: "Snooze one day" }),
+  ).toBeVisible();
+});
+
+test("creates, edits, archives, and deletes a library item", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "patterns" }).click();
+  await page.getByLabel("Name").fill("Old pattern name");
+  await page.getByRole("button", { name: "Add" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Old pattern name" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Name").nth(1).fill("Renamed pattern");
+  await page.getByLabel("Description").fill("Named by the user");
+  await page.getByRole("button", { name: "Save library item" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Renamed pattern" }),
+  ).toBeVisible();
+  await expect(page.getByText("Named by the user")).toBeVisible();
+
+  await page.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByRole("button", { name: "Restore" })).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Renamed pattern" }),
+  ).not.toBeVisible();
+});

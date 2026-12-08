@@ -354,8 +354,25 @@ export class FreedomService {
         .split("|");
       values.push(time, time, id);
     }
+    const unfinishedStatuses = ["inbox", "ready", "in_repatterning"];
+    if (
+      options.statuses?.some(
+        (status) =>
+          ![
+            "inbox",
+            "ready",
+            "in_repatterning",
+            "integrated",
+            "closed",
+            "archived",
+          ].includes(status),
+      )
+    )
+      throw new DomainError("VALIDATION_ERROR", "Unknown disturbance status");
     const statuses = options.unfinished
-      ? ["inbox", "ready", "in_repatterning"]
+      ? (options.statuses?.filter((status) =>
+          unfinishedStatuses.includes(status),
+        ) ?? unfinishedStatuses)
       : options.statuses;
     if (statuses?.length) {
       where.push(`status IN (${statuses.map(() => "?").join(",")})`);
