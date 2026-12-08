@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
   pull-requests: write
 
 jobs:
@@ -48,6 +49,7 @@ jobs:
         with:
           files: ./coverage/coverage-final.json
           fail_ci_if_error: true
+          use_oidc: true
 
       - name: Check coverage threshold
         run: |
