@@ -1,0 +1,35 @@
+# MCP reference
+
+All tools return `{ok:true,data}` or `{ok:false,error:{code,message,field}}` as structured MCP content. IDs are UUIDs. Mutation tools marked with `idempotency_key` require a caller-generated retry key. List tools accept `limit` (50 default, 100 maximum) and `cursor`; disturbance order is `occurred_at,id`, sessions newest first, and libraries `name,id`. Timestamp ranges, when supplied, are inclusive start/exclusive end.
+
+| Tool | Arguments and result |
+| --- | --- |
+| `freedom_create_disturbance` | `idempotency_key`, at least one of `title`/`raw_note`; optional offset-bearing `occurred_at`, intensity 0–4, tags. Returns saved disturbance. Example: `{idempotency_key:"cap-1",raw_note:"A hard moment"}`. |
+| `freedom_get_disturbance` | `id`; returns saved record or `NOT_FOUND`. |
+| `freedom_update_disturbance` | `id`, partial `patch`; status invokes lifecycle rules. Returns saved record. |
+| `freedom_delete_disturbance` | `id`; destructive cascade, returns `{id,deleted:true}`. |
+| `freedom_list_disturbances` | pagination plus optional statuses, intensity, tag; returns page. |
+| `freedom_list_unfinished` | pagination, `include_snoozed=false`; returns inbox/ready/in-progress page. |
+| `freedom_snooze_disturbance` | `id`, future offset timestamp or null; returns saved disturbance. |
+| `freedom_close_disturbance` | `id`; abandons draft and closes, returning saved disturbance. |
+| `freedom_create_pattern` / `freedom_create_quality` | `idempotency_key`, name, optional definition fields; returns saved user-authored record. |
+| `freedom_get_pattern` / `freedom_get_quality` | `id`; returns record or `NOT_FOUND`. |
+| `freedom_update_pattern` / `freedom_update_quality` | `id`, partial `patch`, including active/archived status; returns saved record. |
+| `freedom_delete_pattern` / `freedom_delete_quality` | `id`; removes definition, revisions, and links, returning deletion receipt. |
+| `freedom_list_patterns` / `freedom_list_qualities` | pagination, `include_archived=false`; returns name-ordered page. |
+| `freedom_link_pattern` | disturbance ID, pattern ID, optional note; upserts explicit unique link. |
+| `freedom_unlink_pattern` | disturbance ID, pattern ID; `NO_MATCH` if absent. |
+| `freedom_link_quality` / `freedom_unlink_quality` | quality ID and exactly one session ID or pattern ID, optional note for link. |
+| `freedom_start_repatterning` | disturbance ID, idempotency key; creates/reuses one draft and returns it. |
+| `freedom_update_repatterning` | session `id`, partial patch with step 1–6, six nullable answers, or desired action. |
+| `freedom_get_repatterning` | session `id`; returns exact saved draft/history. |
+| `freedom_complete_repatterning` | session `id`, `confirmed:true`, idempotency key; completes and integrates atomically. |
+| `freedom_abandon_repatterning` | session `id`, idempotency key; retains answers and returns disturbance to ready. |
+| `freedom_delete_repatterning` | session `id`; deletes it and repairs disturbance state per contract. |
+| `freedom_list_repatterning_sessions` | pagination, optional disturbance ID/status; returns history. |
+| `freedom_add_attachment` | disturbance ID, label, HTTP(S) URL; returns metadata. Arbitrary host paths are never accepted. |
+| `freedom_delete_attachment` | attachment `id`; deletes metadata and managed file, returning receipt. |
+| `freedom_export_data` | `format` is `json` or `csv`; returns local artifact path. |
+| `freedom_delete_all_data` | exact `confirmation:"DELETE_ALL_USER_DATA"`; destructive, returns timestamped receipt. |
+
+Example call: `freedom_start_repatterning({disturbance_id:"…",idempotency_key:"start-2026-12-08-1"})`. Validation failures use `VALIDATION_ERROR`; bad transitions and changed idempotency payloads use `CONFLICT`; missing records use `NOT_FOUND`; absent links use `NO_MATCH`; rejected file access uses `UNAUTHORIZED`.

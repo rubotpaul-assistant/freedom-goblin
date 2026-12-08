@@ -1,0 +1,418 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { DomainError } from "./domain.js";
+import { createService } from "./runtime.js";
+
+const service = createService();
+const server = new McpServer({ name: "freedom-goblin", version: "0.1.0" });
+const id = z.string().uuid(),
+  key = z.string().min(1).max(200);
+const page = {
+  limit: z.number().int().min(1).max(100).default(50),
+  cursor: z.string().optional(),
+};
+const result = (value: unknown) => ({
+  content: [{ type: "text" as const, text: JSON.stringify(value) }],
+  structuredContent: value as Record<string, unknown>,
+});
+const run = (fn: () => unknown) => {
+  try {
+    return result({ ok: true, data: fn() });
+  } catch (error) {
+    const e =
+      error instanceof DomainError
+        ? error
+        : new DomainError(
+            "VALIDATION_ERROR",
+            "The operation could not be completed",
+          );
+    return result({
+      ok: false,
+      error: { code: e.code, message: e.message, field: e.field },
+    });
+  }
+};
+const read = { readOnlyHint: true, openWorldHint: false };
+const write = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  openWorldHint: false,
+};
+const destructive = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  openWorldHint: false,
+};
+server.registerTool(
+  "freedom_create_disturbance",
+  {
+    description:
+      "Capture a disturbance locally. Requires a title or raw note; creates no reflection.",
+    inputSchema: {
+      idempotency_key: key,
+      title: z.string().nullable().optional(),
+      raw_note: z.string().nullable().optional(),
+      occurred_at: z.string().optional(),
+      intensity: z.number().int().min(0).max(4).nullable().optional(),
+      context_tags: z.array(z.string()).optional(),
+    },
+    annotations: write,
+  },
+  (a) =>
+    run(() => {
+      const { idempotency_key, ...input } = a;
+      return service.createDisturbance(input, idempotency_key);
+    }),
+);
+server.registerTool(
+  "freedom_get_disturbance",
+  {
+    description: "Get one disturbance and its current lifecycle state.",
+    inputSchema: { id },
+    annotations: read,
+  },
+  (a) => run(() => service.getDisturbance(a.id)),
+);
+server.registerTool(
+  "freedom_update_disturbance",
+  {
+    description:
+      "Patch disturbance content or invoke a validated status transition.",
+    inputSchema: { id, patch: z.record(z.string(), z.unknown()) },
+    annotations: write,
+  },
+  (a) => run(() => service.updateDisturbance(a.id, a.patch)),
+);
+server.registerTool(
+  "freedom_delete_disturbance",
+  {
+    description:
+      "Permanently delete a disturbance and owned sessions, links, revisions, and attachments.",
+    inputSchema: { id },
+    annotations: destructive,
+  },
+  (a) => run(() => service.deleteDisturbance(a.id)),
+);
+server.registerTool(
+  "freedom_list_disturbances",
+  {
+    description: "List history ordered by occurred_at then ID.",
+    inputSchema: {
+      ...page,
+      statuses: z.array(z.string()).optional(),
+      intensity: z.number().int().min(0).max(4).optional(),
+      tag: z.string().optional(),
+      start: z.string().optional(),
+      end: z.string().optional(),
+      pattern_id: id.optional(),
+    },
+    annotations: read,
+  },
+  (a) =>
+    run(() =>
+      service.listDisturbances(
+        Object.fromEntries(
+          Object.entries(a).filter(([, v]) => v !== undefined),
+        ),
+      ),
+    ),
+);
+server.registerTool(
+  "freedom_list_unfinished",
+  {
+    description:
+      "List inbox, ready, and active reflection items, oldest first.",
+    inputSchema: { ...page, include_snoozed: z.boolean().default(false) },
+    annotations: read,
+  },
+  (a) =>
+    run(() =>
+      service.listDisturbances({
+        ...Object.fromEntries(
+          Object.entries(a).filter(([, v]) => v !== undefined),
+        ),
+        unfinished: true,
+      }),
+    ),
+);
+server.registerTool(
+  "freedom_snooze_disturbance",
+  {
+    description:
+      "Hide an unfinished item until a future instant, or clear snooze with null.",
+    inputSchema: { id, snoozed_until: z.string().nullable() },
+    annotations: write,
+  },
+  (a) => run(() => service.snooze(a.id, a.snoozed_until)),
+);
+server.registerTool(
+  "freedom_close_disturbance",
+  {
+    description: "Close without reflection; abandons any active draft.",
+    inputSchema: { id },
+    annotations: write,
+  },
+  (a) => run(() => service.close(a.id)),
+);
+for (const type of ["pattern", "quality"] as const) {
+  const prefix = type === "pattern" ? "pattern" : "quality";
+  server.registerTool(
+    `freedom_create_${prefix}`,
+    {
+      description: `Create a user-authored ${type}.`,
+      inputSchema: {
+        idempotency_key: key,
+        name: z.string().min(1),
+        description: z.string().nullable().optional(),
+        common_triggers: z.string().nullable().optional(),
+        protective_purpose: z.string().nullable().optional(),
+        notes: z.string().nullable().optional(),
+        embodiment_cues: z.string().nullable().optional(),
+        practices: z.string().nullable().optional(),
+      },
+      annotations: write,
+    },
+    (a) =>
+      run(() => {
+        const input: Record<string, unknown> = { ...a };
+        delete input.idempotency_key;
+        return service.createLibrary(type, input);
+      }),
+  );
+  server.registerTool(
+    `freedom_get_${prefix}`,
+    { description: `Get a ${type}.`, inputSchema: { id }, annotations: read },
+    (a) => run(() => service.getLibrary(type, a.id)),
+  );
+  server.registerTool(
+    `freedom_update_${prefix}`,
+    {
+      description: `Patch or archive a ${type}.`,
+      inputSchema: { id, patch: z.record(z.string(), z.unknown()) },
+      annotations: write,
+    },
+    (a) => run(() => service.updateLibrary(type, a.id, a.patch)),
+  );
+  server.registerTool(
+    `freedom_delete_${prefix}`,
+    {
+      description: `Permanently delete a ${type}, revisions, and links.`,
+      inputSchema: { id },
+      annotations: destructive,
+    },
+    (a) => run(() => service.deleteLibrary(type, a.id)),
+  );
+  server.registerTool(
+    `freedom_list_${type === "quality" ? "qualities" : "patterns"}`,
+    {
+      description: `List ${type} records by name.`,
+      inputSchema: { ...page, include_archived: z.boolean().default(false) },
+      annotations: read,
+    },
+    (a) => run(() => service.listLibrary(type, a.include_archived)),
+  );
+}
+server.registerTool(
+  "freedom_link_pattern",
+  {
+    description:
+      "Explicitly link a disturbance and pattern; never infers a cause.",
+    inputSchema: {
+      disturbance_id: id,
+      pattern_id: id,
+      note: z.string().nullable().optional(),
+    },
+    annotations: write,
+  },
+  (a) =>
+    run(() => {
+      service.linkPattern(a.disturbance_id, a.pattern_id, a.note);
+      return { linked: true };
+    }),
+);
+server.registerTool(
+  "freedom_unlink_pattern",
+  {
+    description: "Remove an explicit disturbance-pattern link.",
+    inputSchema: { disturbance_id: id, pattern_id: id },
+    annotations: write,
+  },
+  (a) =>
+    run(() => {
+      service.unlinkPattern(a.disturbance_id, a.pattern_id);
+      return { unlinked: true };
+    }),
+);
+server.registerTool(
+  "freedom_link_quality",
+  {
+    description: "Explicitly link a quality to exactly one session or pattern.",
+    inputSchema: {
+      quality_id: id,
+      session_id: id.optional(),
+      pattern_id: id.optional(),
+      note: z.string().nullable().optional(),
+    },
+    annotations: write,
+  },
+  (a) =>
+    run(() => {
+      const target = a.session_id
+        ? { session_id: a.session_id }
+        : { pattern_id: a.pattern_id! };
+      service.linkQuality(a.quality_id, target, a.note);
+      return { linked: true };
+    }),
+);
+server.registerTool(
+  "freedom_unlink_quality",
+  {
+    description: "Remove an explicit quality link.",
+    inputSchema: {
+      quality_id: id,
+      session_id: id.optional(),
+      pattern_id: id.optional(),
+    },
+    annotations: write,
+  },
+  (a) =>
+    run(() => {
+      const target = a.session_id
+        ? { session_id: a.session_id }
+        : { pattern_id: a.pattern_id! };
+      service.unlinkQuality(a.quality_id, target);
+      return { unlinked: true };
+    }),
+);
+server.registerTool(
+  "freedom_start_repatterning",
+  {
+    description: "Start or reuse the one draft reflection for a disturbance.",
+    inputSchema: { disturbance_id: id, idempotency_key: key },
+    annotations: write,
+  },
+  (a) => run(() => service.startSession(a.disturbance_id)),
+);
+server.registerTool(
+  "freedom_update_repatterning",
+  {
+    description: "Save nullable answers and current step on a draft.",
+    inputSchema: { id, patch: z.record(z.string(), z.unknown()) },
+    annotations: write,
+  },
+  (a) => run(() => service.updateSession(a.id, a.patch)),
+);
+server.registerTool(
+  "freedom_get_repatterning",
+  {
+    description: "Retrieve a reflection for exact resumption.",
+    inputSchema: { id },
+    annotations: read,
+  },
+  (a) => run(() => service.getSession(a.id)),
+);
+server.registerTool(
+  "freedom_complete_repatterning",
+  {
+    description: "Explicitly complete a draft; unanswered steps remain null.",
+    inputSchema: { id, confirmed: z.literal(true), idempotency_key: key },
+    annotations: write,
+  },
+  (a) => run(() => service.finishSession(a.id, "completed", a.confirmed)),
+);
+server.registerTool(
+  "freedom_abandon_repatterning",
+  {
+    description: "Abandon a draft while retaining its answers.",
+    inputSchema: { id, idempotency_key: key },
+    annotations: write,
+  },
+  (a) => run(() => service.finishSession(a.id, "abandoned")),
+);
+server.registerTool(
+  "freedom_delete_repatterning",
+  {
+    description:
+      "Delete a reflection and apply documented disturbance state rules.",
+    inputSchema: { id },
+    annotations: destructive,
+  },
+  (a) => run(() => service.deleteSession(a.id)),
+);
+server.registerTool(
+  "freedom_list_repatterning_sessions",
+  {
+    description: "List reflection history newest first.",
+    inputSchema: {
+      ...page,
+      disturbance_id: id.optional(),
+      status: z.enum(["draft", "completed", "abandoned"]).optional(),
+    },
+    annotations: read,
+  },
+  (a) => run(() => service.listSessions(a.disturbance_id, a.status)),
+);
+server.registerTool(
+  "freedom_add_attachment",
+  {
+    description:
+      "Attach an HTTP(S) link or an application-managed base64 file (maximum 5 MB). Provide exactly one kind.",
+    inputSchema: {
+      disturbance_id: id,
+      label: z.string().min(1),
+      url: z.string().url().optional(),
+      content_base64: z.string().optional(),
+      filename: z.string().min(1).optional(),
+      media_type: z.string().min(1).optional(),
+    },
+    annotations: write,
+  },
+  (a) =>
+    run(() => {
+      if (a.url && !a.content_base64)
+        return service.addLinkAttachment(a.disturbance_id, a.label, a.url);
+      if (a.content_base64 && a.filename && a.media_type && !a.url)
+        return service.addManagedAttachment(
+          a.disturbance_id,
+          a.label,
+          a.filename,
+          a.media_type,
+          a.content_base64,
+        );
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        "Provide a URL or file content with filename and media_type, not both",
+      );
+    }),
+);
+server.registerTool(
+  "freedom_delete_attachment",
+  {
+    description: "Delete attachment metadata and any application-managed file.",
+    inputSchema: { id },
+    annotations: destructive,
+  },
+  (a) => run(() => service.deleteAttachment(a.id)),
+);
+server.registerTool(
+  "freedom_export_data",
+  {
+    description:
+      "Export all local user records as JSON or a CSV directory bundle.",
+    inputSchema: { format: z.enum(["json", "csv"]) },
+    annotations: read,
+  },
+  (a) => run(() => service.exportData(a.format)),
+);
+server.registerTool(
+  "freedom_delete_all_data",
+  {
+    description:
+      "Permanently delete all application-managed user data after exact confirmation.",
+    inputSchema: { confirmation: z.literal("DELETE_ALL_USER_DATA") },
+    annotations: destructive,
+  },
+  (a) => run(() => service.deleteAllData(a.confirmation)),
+);
+await server.connect(new StdioServerTransport());

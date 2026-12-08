@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: ["18.x", "20.x"]
+        node-version: ["22.x", "24.x"]
 
     steps:
       - name: Checkout code
@@ -40,10 +40,7 @@ jobs:
       - name: Run TypeScript compiler check
         run: npx tsc --noEmit
 
-      - name: Run tests with coverage
-        run: npm test -- --coverage
-
-      - name: Check coverage threshold
+      - name: Run tests with coverage threshold
         run: npm run test:coverage
 
   build:
@@ -57,7 +54,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: "20.x"
+          node-version: "24.x"
           cache: 'npm'
 
       - name: Install dependencies
@@ -69,3 +66,21 @@ jobs:
       - name: Verify build
         run: |
           ls -la dist/
+
+  e2e:
+    name: Browser acceptance tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "24.x"
+          cache: "npm"
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+      - name: Run browser acceptance tests
+        run: npm run test:e2e
