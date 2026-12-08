@@ -417,4 +417,17 @@ describe("FreedomService", () => {
     service.transition(item.id, "archived");
     expect(service.transition(item.id, "integrated").status).toBe("integrated");
   });
+  it("repairs an archived restore target after deleting its last completion", () => {
+    const item = capture();
+    const completed = service.startSession(item.id);
+    service.finishSession(completed.id, "completed", true);
+    service.transition(item.id, "archived");
+
+    service.deleteSession(completed.id);
+
+    const archived = service.getDisturbance(item.id);
+    expect(archived.status).toBe("archived");
+    expect(archived.archived_from).toBe("ready");
+    expect(service.transition(item.id, "ready").status).toBe("ready");
+  });
 });

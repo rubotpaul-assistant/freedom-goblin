@@ -29,6 +29,16 @@ it("discovers the complete tool surface and calls through stdio", async () => {
   const tools = await client.listTools();
   expect(tools.tools.length).toBeGreaterThanOrEqual(29);
   expect(tools.tools.map((tool) => tool.name)).toContain("freedom_export_data");
+  const patternSchema = tools.tools.find(
+    (tool) => tool.name === "freedom_create_pattern",
+  )!.inputSchema as { properties: Record<string, unknown> };
+  const qualitySchema = tools.tools.find(
+    (tool) => tool.name === "freedom_create_quality",
+  )!.inputSchema as { properties: Record<string, unknown> };
+  expect(patternSchema.properties).toHaveProperty("notes");
+  expect(patternSchema.properties).not.toHaveProperty("practices");
+  expect(qualitySchema.properties).toHaveProperty("practices");
+  expect(qualitySchema.properties).not.toHaveProperty("notes");
   const created = await client.callTool({
     name: "freedom_create_disturbance",
     arguments: { idempotency_key: "mcp-1", raw_note: "private MCP test" },

@@ -605,6 +605,16 @@ export class FreedomService {
             "UPDATE disturbances SET status='ready',updated_at=? WHERE id=?",
           )
           .run(this.now(), disturbance.id);
+      if (
+        disturbance.status === "archived" &&
+        disturbance.archived_from === "integrated" &&
+        completed === 0
+      )
+        this.db
+          .prepare(
+            "UPDATE disturbances SET archived_from='ready',updated_at=? WHERE id=?",
+          )
+          .run(this.now(), disturbance.id);
     })();
     return { id, deleted: true };
   }
@@ -645,6 +655,16 @@ export class FreedomService {
     idempotencyKey?: string,
   ): Pattern | Quality {
     const parsed = libraryCreate.parse(input);
+    const unsupported =
+      type === "pattern"
+        ? ["embodiment_cues", "practices"]
+        : ["common_triggers", "protective_purpose", "notes"];
+    const parsedFields = parsed as Record<string, unknown>;
+    if (unsupported.some((field) => parsedFields[field] !== undefined))
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        `Input contains a field unsupported for ${type}`,
+      );
     const operation = `create_${type}`;
     if (idempotencyKey) {
       const replay = this.getReplay(operation, idempotencyKey, parsed);

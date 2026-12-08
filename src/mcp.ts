@@ -157,6 +157,17 @@ server.registerTool(
 );
 for (const type of ["pattern", "quality"] as const) {
   const prefix = type === "pattern" ? "pattern" : "quality";
+  const libraryFields =
+    type === "pattern"
+      ? {
+          common_triggers: z.string().nullable().optional(),
+          protective_purpose: z.string().nullable().optional(),
+          notes: z.string().nullable().optional(),
+        }
+      : {
+          embodiment_cues: z.string().nullable().optional(),
+          practices: z.string().nullable().optional(),
+        };
   server.registerTool(
     `freedom_create_${prefix}`,
     {
@@ -165,15 +176,20 @@ for (const type of ["pattern", "quality"] as const) {
         idempotency_key: key,
         name: z.string().min(1),
         description: z.string().nullable().optional(),
-        common_triggers: z.string().nullable().optional(),
-        protective_purpose: z.string().nullable().optional(),
-        notes: z.string().nullable().optional(),
-        embodiment_cues: z.string().nullable().optional(),
-        practices: z.string().nullable().optional(),
+        ...libraryFields,
       },
       annotations: write,
     },
-    (a) =>
+    (a: {
+      idempotency_key: string;
+      name: string;
+      description?: string | null | undefined;
+      common_triggers?: string | null | undefined;
+      protective_purpose?: string | null | undefined;
+      notes?: string | null | undefined;
+      embodiment_cues?: string | null | undefined;
+      practices?: string | null | undefined;
+    }) =>
       run(() => {
         const input: Record<string, unknown> = { ...a };
         const idempotencyKey = a.idempotency_key;
