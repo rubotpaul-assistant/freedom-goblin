@@ -393,4 +393,28 @@ describe("FreedomService", () => {
     expect(service.getDisturbance(item.id).status).toBe("in_repatterning");
     expect(service.startSession(item.id).id).toBe(draft.id);
   });
+  it("paginates libraries and sessions and replays reflection starts", () => {
+    const item = capture();
+    const started = service.startSession(item.id, "start-key");
+    expect(service.startSession(item.id, "start-key").id).toBe(started.id);
+    expect(() =>
+      service.startSession(capture("other", "other").id, "start-key"),
+    ).toThrow();
+    for (let i = 0; i < 3; i++)
+      service.createLibrary("quality", { name: `q${i}` });
+    const first = service.listLibrary("quality", false, 2);
+    expect(first.items).toHaveLength(2);
+    expect(
+      service.listLibrary("quality", false, 2, first.next_cursor!).items,
+    ).toHaveLength(1);
+    const sessions = service.listSessions(undefined, undefined, 1);
+    expect(sessions.items).toHaveLength(1);
+  });
+  it("restores an archived integrated disturbance", () => {
+    const item = capture();
+    const draft = service.startSession(item.id);
+    service.finishSession(draft.id, "completed", true);
+    service.transition(item.id, "archived");
+    expect(service.transition(item.id, "integrated").status).toBe("integrated");
+  });
 });

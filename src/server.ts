@@ -73,8 +73,13 @@ app.patch("/api/disturbances/:id", async (request) =>
 app.delete("/api/disturbances/:id", async (request) =>
   ok(service.deleteDisturbance((request.params as { id: string }).id)),
 );
-app.get("/api/unfinished", async () =>
-  ok(service.listDisturbances({ unfinished: true })),
+app.get("/api/unfinished", async (request) =>
+  ok(
+    service.listDisturbances({
+      ...(request.query as { cursor?: string; limit?: number }),
+      unfinished: true,
+    }),
+  ),
 );
 app.post("/api/disturbances/:id/start", async (request) =>
   ok(service.startSession((request.params as { id: string }).id)),

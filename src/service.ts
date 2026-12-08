@@ -284,7 +284,10 @@ export class FreedomService {
       this.finishSession(draft.id, "abandoned");
       return this.getDisturbance(id);
     }
-    if (target === "integrated")
+    if (
+      target === "integrated" &&
+      !(current.status === "archived" && current.archived_from === "integrated")
+    )
       throw new DomainError(
         "CONFLICT",
         "Complete a reflection explicitly to mark this disturbance integrated",
@@ -453,7 +456,13 @@ export class FreedomService {
       );
     return { id, deleted: true };
   }
-  startSession(disturbanceId: string): Session {
+  startSession(disturbanceId: string, idempotencyKey?: string): Session {
+    if (idempotencyKey) {
+      const replay = this.getReplay("start_repatterning", idempotencyKey, {
+        disturbanceId,
+      });
+      if (replay) return this.getSession(replay.entityId);
+    }
     const disturbance = this.getDisturbance(disturbanceId);
     if (disturbance.status === "in_repatterning") {
       const row = this.db
@@ -491,6 +500,14 @@ export class FreedomService {
         )
         .run(now, disturbanceId);
     })();
+    if (idempotencyKey)
+      this.receipt(
+        "start_repatterning",
+        idempotencyKey,
+        { disturbanceId },
+        "session",
+        id,
+      );
     return this.getSession(id);
   }
   getSession(id: string): Session {
@@ -584,21 +601,32 @@ export class FreedomService {
     })();
     return { id, deleted: true };
   }
-  listSessions(disturbanceId?: string, status?: string): Page<Session> {
+  listSessions(
+    disturbanceId?: string,
+    status?: string,
+    limit = 50,
+    cursor?: string,
+  ): Page<Session> {
     const where = [
       disturbanceId ? "disturbance_id=?" : "",
       status ? "status=?" : "",
     ].filter(Boolean);
     const values = [disturbanceId, status].filter((v) => v !== undefined);
+    const offset = cursor
+      ? Number(Buffer.from(cursor, "base64url").toString())
+      : 0;
+    const bounded = Math.min(limit, 100);
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM sessions ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY started_at DESC,id LIMIT ? OFFSET ?`,
+      )
+      .all(...values, bounded + 1, offset) as Row[];
     return {
-      items: (
-        this.db
-          .prepare(
-            `SELECT * FROM sessions ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY started_at DESC,id`,
-          )
-          .all(...values) as Row[]
-      ).map((r) => this.session(r)),
-      next_cursor: null,
+      items: rows.slice(0, bounded).map((row) => this.session(row)),
+      next_cursor:
+        rows.length > bounded
+          ? Buffer.from(String(offset + bounded)).toString("base64url")
+          : null,
     };
   }
   private table(type: "pattern" | "quality"): string {
@@ -658,14 +686,24 @@ export class FreedomService {
   listLibrary(
     type: "pattern" | "quality",
     includeArchived = false,
+    limit = 50,
+    cursor?: string,
   ): Page<Pattern | Quality> {
+    const offset = cursor
+      ? Number(Buffer.from(cursor, "base64url").toString())
+      : 0;
+    const bounded = Math.min(limit, 100);
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM ${this.table(type)} ${includeArchived ? "" : "WHERE status='active'"} ORDER BY name,id LIMIT ? OFFSET ?`,
+      )
+      .all(bounded + 1, offset) as unknown as Array<Pattern | Quality>;
     return {
-      items: this.db
-        .prepare(
-          `SELECT * FROM ${this.table(type)} ${includeArchived ? "" : "WHERE status='active'"} ORDER BY name,id`,
-        )
-        .all() as unknown as Array<Pattern | Quality>,
-      next_cursor: null,
+      items: rows.slice(0, bounded),
+      next_cursor:
+        rows.length > bounded
+          ? Buffer.from(String(offset + bounded)).toString("base64url")
+          : null,
     };
   }
   updateLibrary(
@@ -930,9 +968,17 @@ export class FreedomService {
             .prepare("SELECT * FROM disturbances ORDER BY occurred_at,id")
             .all() as Row[]
         ).map((row) => this.disturbance(row)),
-        patterns: this.listLibrary("pattern", true).items,
-        qualities: this.listLibrary("quality", true).items,
-        sessions: this.listSessions().items,
+        patterns: this.db
+          .prepare("SELECT * FROM patterns ORDER BY name,id")
+          .all(),
+        qualities: this.db
+          .prepare("SELECT * FROM qualities ORDER BY name,id")
+          .all(),
+        sessions: (
+          this.db
+            .prepare("SELECT * FROM sessions ORDER BY started_at DESC,id")
+            .all() as Row[]
+        ).map((row) => this.session(row)),
         attachments: this.db.prepare("SELECT * FROM attachments").all(),
         relationships: {
           disturbance_patterns: this.db

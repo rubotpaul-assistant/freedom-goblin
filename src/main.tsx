@@ -42,11 +42,22 @@ function App() {
     [editing, setEditing] = useState<Disturbance | null>(null);
   const sessionRef = useRef<Session | null>(null);
   const saveQueue = useRef(Promise.resolve());
+  const loadUnfinished = async () => {
+    const all: Disturbance[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: { items: Disturbance[]; next_cursor: string | null } =
+        await api(
+          `/unfinished${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+        );
+      all.push(...page.items);
+      cursor = page.next_cursor;
+    } while (cursor);
+    setItems(all);
+  };
   const refresh = () =>
     Promise.all([
-      api<{ items: Disturbance[] }>("/unfinished").then((x) =>
-        setItems(x.items),
-      ),
+      loadUnfinished(),
       api<{ items: Pattern[] }>("/patterns").then((x) => setPatterns(x.items)),
       api<{ items: Quality[] }>("/qualities").then((x) =>
         setQualities(x.items),
@@ -182,6 +193,7 @@ function App() {
             )}
             {editing && (
               <DisturbanceEditor
+                key={editing.id}
                 item={editing}
                 onCancel={() => setEditing(null)}
                 onSave={async (patch) => {
@@ -228,6 +240,7 @@ function App() {
                   </button>
                   <button
                     onClick={async () => {
+                      await saveQueue.current;
                       setSession(
                         await api(`/sessions/${session.id}/abandon`, {
                           method: "POST",
@@ -241,6 +254,7 @@ function App() {
                   </button>
                   <button
                     onClick={async () => {
+                      await saveQueue.current;
                       await api(`/sessions/${session.id}/complete`, {
                         method: "POST",
                         body: JSON.stringify({ confirmed: true }),

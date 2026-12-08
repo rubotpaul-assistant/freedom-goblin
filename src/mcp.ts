@@ -211,7 +211,10 @@ for (const type of ["pattern", "quality"] as const) {
       inputSchema: { ...page, include_archived: z.boolean().default(false) },
       annotations: read,
     },
-    (a) => run(() => service.listLibrary(type, a.include_archived)),
+    (a) =>
+      run(() =>
+        service.listLibrary(type, a.include_archived, a.limit, a.cursor),
+      ),
   );
 }
 server.registerTool(
@@ -293,7 +296,7 @@ server.registerTool(
     inputSchema: { disturbance_id: id, idempotency_key: key },
     annotations: write,
   },
-  (a) => run(() => service.startSession(a.disturbance_id)),
+  (a) => run(() => service.startSession(a.disturbance_id, a.idempotency_key)),
 );
 server.registerTool(
   "freedom_update_repatterning",
@@ -352,7 +355,10 @@ server.registerTool(
     },
     annotations: read,
   },
-  (a) => run(() => service.listSessions(a.disturbance_id, a.status)),
+  (a) =>
+    run(() =>
+      service.listSessions(a.disturbance_id, a.status, a.limit, a.cursor),
+    ),
 );
 server.registerTool(
   "freedom_add_attachment",
