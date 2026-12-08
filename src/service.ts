@@ -177,34 +177,34 @@ export class FreedomService {
         "VALIDATION_ERROR",
         parsed.error.issues[0]?.message ?? "Invalid update",
       );
-    const current = this.getDisturbance(id);
     if (parsed.data.status && Object.keys(parsed.data).length > 1)
       throw new DomainError(
         "VALIDATION_ERROR",
         "Change status separately from content fields so each operation is explicit",
         "status",
       );
-    if (parsed.data.status && parsed.data.status !== current.status)
-      return this.transition(id, parsed.data.status);
     const contentPatch = { ...parsed.data };
     delete contentPatch.status;
-    if (!Object.keys(contentPatch).length) return current;
-    const next = {
-      ...current,
-      ...contentPatch,
-      occurred_at: contentPatch.occurred_at
-        ? requireOffsetTimestamp(contentPatch.occurred_at, "occurred_at")
-        : current.occurred_at,
-      updated_at: this.now(),
-    };
-    if (!next.title?.trim() && !next.raw_note?.trim())
-      throw new DomainError(
-        "VALIDATION_ERROR",
-        "A disturbance must keep a title or note",
-        "raw_note",
-      );
-    const changed = Object.keys(contentPatch);
-    this.db.transaction(() => {
+    const update = this.db.transaction(() => {
+      const current = this.getDisturbance(id);
+      if (parsed.data.status && parsed.data.status !== current.status)
+        return this.transition(id, parsed.data.status);
+      if (!Object.keys(contentPatch).length) return current;
+      const next = {
+        ...current,
+        ...contentPatch,
+        occurred_at: contentPatch.occurred_at
+          ? requireOffsetTimestamp(contentPatch.occurred_at, "occurred_at")
+          : current.occurred_at,
+        updated_at: this.now(),
+      };
+      if (!next.title?.trim() && !next.raw_note?.trim())
+        throw new DomainError(
+          "VALIDATION_ERROR",
+          "A disturbance must keep a title or note",
+          "raw_note",
+        );
+      const changed = Object.keys(contentPatch);
       this.db
         .prepare(
           "UPDATE disturbances SET title=?,raw_note=?,occurred_at=?,intensity=?,context_tags=?,what_happened=?,sensations=?,emotions=?,judgments=?,resistance=?,desired_outcome=?,people_context=?,updated_at=? WHERE id=?",
@@ -232,8 +232,9 @@ export class FreedomService {
         current as unknown as Row,
         next as unknown as Row,
       );
-    })();
-    return this.getDisturbance(id);
+      return this.getDisturbance(id);
+    });
+    return update.immediate();
   }
   private revise(
     type: string,
@@ -485,40 +486,40 @@ export class FreedomService {
     return { id, deleted: true };
   }
   startSession(disturbanceId: string, idempotencyKey?: string): Session {
-    if (idempotencyKey) {
-      const replay = this.getReplay("start_repatterning", idempotencyKey, {
-        disturbanceId,
-      });
-      if (replay) return this.getSession(replay.entityId);
-    }
-    const disturbance = this.getDisturbance(disturbanceId);
-    if (disturbance.status === "in_repatterning") {
-      const row = this.db
-        .prepare(
-          "SELECT * FROM sessions WHERE disturbance_id=? AND status='draft'",
-        )
-        .get(disturbanceId) as Row | undefined;
-      if (row) {
-        const resumed = this.session(row);
-        if (idempotencyKey)
-          this.receipt(
-            "start_repatterning",
-            idempotencyKey,
-            { disturbanceId },
-            "session",
-            resumed.id,
-          );
-        return resumed;
+    const start = this.db.transaction(() => {
+      if (idempotencyKey) {
+        const replay = this.getReplay("start_repatterning", idempotencyKey, {
+          disturbanceId,
+        });
+        if (replay) return this.getSession(replay.entityId);
       }
-    }
-    if (!["inbox", "ready"].includes(disturbance.status))
-      throw new DomainError(
-        "CONFLICT",
-        "This disturbance is not available to start a reflection",
-      );
-    const now = this.now(),
-      id = randomUUID();
-    this.db.transaction(() => {
+      const disturbance = this.getDisturbance(disturbanceId);
+      if (disturbance.status === "in_repatterning") {
+        const row = this.db
+          .prepare(
+            "SELECT * FROM sessions WHERE disturbance_id=? AND status='draft'",
+          )
+          .get(disturbanceId) as Row | undefined;
+        if (row) {
+          const resumed = this.session(row);
+          if (idempotencyKey)
+            this.receipt(
+              "start_repatterning",
+              idempotencyKey,
+              { disturbanceId },
+              "session",
+              resumed.id,
+            );
+          return resumed;
+        }
+      }
+      if (!["inbox", "ready"].includes(disturbance.status))
+        throw new DomainError(
+          "CONFLICT",
+          "This disturbance is not available to start a reflection",
+        );
+      const now = this.now(),
+        id = randomUUID();
       this.db
         .prepare("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?,?,?)")
         .run(
@@ -538,16 +539,17 @@ export class FreedomService {
           "UPDATE disturbances SET status='in_repatterning',updated_at=? WHERE id=?",
         )
         .run(now, disturbanceId);
-    })();
-    if (idempotencyKey)
-      this.receipt(
-        "start_repatterning",
-        idempotencyKey,
-        { disturbanceId },
-        "session",
-        id,
-      );
-    return this.getSession(id);
+      if (idempotencyKey)
+        this.receipt(
+          "start_repatterning",
+          idempotencyKey,
+          { disturbanceId },
+          "session",
+          id,
+        );
+      return this.getSession(id);
+    });
+    return start.immediate();
   }
   getSession(id: string): Session {
     const row = this.db.prepare("SELECT * FROM sessions WHERE id=?").get(id) as
