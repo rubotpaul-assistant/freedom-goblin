@@ -1,0 +1,298 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { App } from "../src/main.js";
+
+const disturbance = {
+  id: "00000000-0000-4000-8000-000000000001",
+  title: null,
+  raw_note: "A UI moment",
+  occurred_at: "2026-12-08T20:00:00.000Z",
+  status: "inbox",
+  intensity: 2,
+  context_tags: ["work"],
+  snoozed_until: null,
+};
+const pattern = {
+  id: "00000000-0000-4000-8000-000000000002",
+  name: "Armor",
+  description: "Protection",
+  status: "active",
+};
+const quality = {
+  id: "00000000-0000-4000-8000-000000000003",
+  name: "Courage",
+  description: null,
+  status: "active",
+};
+const session = {
+  id: "00000000-0000-4000-8000-000000000004",
+  disturbance_id: disturbance.id,
+  status: "draft",
+  current_step: 1,
+  answers: [null, null, null, null, null, null],
+  started_at: "2026-12-08T20:00:00.000Z",
+};
+
+beforeEach(() => {
+  vi.stubGlobal("crypto", {
+    randomUUID: () => "00000000-0000-4000-8000-000000000099",
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, options?: RequestInit) => {
+      const path = input.replace("/api", "");
+      let data: unknown = {};
+      if (path.startsWith("/unfinished"))
+        data = { items: [disturbance], next_cursor: null };
+      else if (path.startsWith("/patterns") && !options?.method)
+        data = { items: [pattern], next_cursor: null };
+      else if (path.startsWith("/qualities") && !options?.method)
+        data = { items: [quality], next_cursor: null };
+      else if (path.startsWith("/sessions?") || path === "/sessions")
+        data = {
+          items: [
+            {
+              ...session,
+              status: "completed",
+              answers: ["Plain facts", null, null, null, null, null],
+            },
+          ],
+          next_cursor: null,
+        };
+      else if (path.endsWith("/start")) data = session;
+      else if (path.startsWith("/sessions/"))
+        data = {
+          ...session,
+          answers: ["Plain facts", null, null, null, null, null],
+          current_step: 2,
+        };
+      else if (path === "/export") data = { path: "/tmp/freedom-export.json" };
+      return { json: async () => ({ ok: true, data }) } as Response;
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("drives the browser application across capture, inbox, reflection, libraries, history, settings, and help", async () => {
+  render(<App />);
+  expect(await screen.findByText("A UI moment")).toBeTruthy();
+
+  fireEvent.change(screen.getByLabelText("Status"), {
+    target: { value: "ready" },
+  });
+  fireEvent.change(screen.getByLabelText("Intensity"), {
+    target: { value: "2" },
+  });
+  fireEvent.change(screen.getByLabelText("Context tag"), {
+    target: { value: "work" },
+  });
+  fireEvent.change(screen.getByLabelText("From"), {
+    target: { value: "2026-12-08T10:00" },
+  });
+  fireEvent.change(screen.getByLabelText("Until"), {
+    target: { value: "2026-12-08T11:00" },
+  });
+  fireEvent.change(screen.getByLabelText("Linked pattern"), {
+    target: { value: pattern.id },
+  });
+  fireEvent.click(screen.getByLabelText("Include snoozed"));
+  fireEvent.submit(
+    screen.getByRole("button", { name: "Apply filters" }).closest("form")!,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  fireEvent.click(screen.getByRole("button", { name: "Snooze one day" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+  fireEvent.change(screen.getByLabelText("Title"), {
+    target: { value: "Named" },
+  });
+  fireEvent.change(screen.getByLabelText("Context tags (comma-separated)"), {
+    target: { value: "work, home" },
+  });
+  fireEvent.change(screen.getByLabelText("Intensity (optional, 0–4)"), {
+    target: { value: "" },
+  });
+  fireEvent.change(screen.getByLabelText("What happened"), {
+    target: { value: "Details" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "capture" }));
+  fireEvent.change(screen.getByLabelText("What is present?"), {
+    target: { value: "New capture" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save to inbox" }));
+  await screen.findByText("A UI moment");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Begin or resume reflection" }),
+  );
+  expect(
+    await screen.findByText("Step 1 of 6. Every answer is optional."),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/What happened, stated/), {
+    target: { value: "Plain facts" },
+  });
+  fireEvent.blur(screen.getByLabelText(/What happened, stated/));
+  fireEvent.click(screen.getByRole("button", { name: "Complete reflection" }));
+  expect(
+    await screen.findByRole("heading", { name: "Session history" }),
+  ).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "patterns" }));
+  expect(await screen.findByText("Protection")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Name"), {
+    target: { value: "New pattern" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.change(screen.getByLabelText("Description"), {
+    target: { value: "Updated" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save library item" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: "Save library item" }),
+    ).toBeNull(),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "qualities" }));
+  expect(await screen.findByText("No description yet.")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Name"), {
+    target: { value: "New quality" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("button", { name: "history" }));
+  expect(await screen.findByText("Plain facts")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "settings" }));
+  fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
+  expect(await screen.findByText(/freedom-export\.json/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/type DELETE_ALL_USER_DATA/), {
+    target: { value: "DELETE_ALL_USER_DATA" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Delete all data" }));
+  expect(
+    await screen.findByText("All application-managed user data was deleted."),
+  ).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "help" }));
+  expect(
+    screen.getByText(/Acceptance never requires tolerating danger/),
+  ).toBeTruthy();
+});
+
+it("covers pagination, snoozed restoration, abandonment, empty values, and visible API errors", async () => {
+  let unfinishedPage = 0;
+  const snoozed = {
+    ...disturbance,
+    snoozed_until: "2099-01-01T00:00:00.000Z",
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, options?: RequestInit) => {
+      const path = input.replace("/api", "");
+      if (path === "/disturbances" && options?.method === "POST")
+        return {
+          json: async () => ({
+            ok: false,
+            error: { message: "Capture rejected" },
+          }),
+        } as Response;
+      if (path.startsWith("/unfinished")) {
+        unfinishedPage += 1;
+        return {
+          json: async () => ({
+            ok: true,
+            data: {
+              items: [
+                unfinishedPage === 1
+                  ? snoozed
+                  : { ...snoozed, id: "00000000-0000-4000-8000-000000000005" },
+              ],
+              next_cursor: unfinishedPage === 1 ? "next" : null,
+            },
+          }),
+        } as Response;
+      }
+      if (path.startsWith("/patterns"))
+        return {
+          json: async () => ({
+            ok: true,
+            data: {
+              items: [{ ...pattern, status: "archived" }],
+              next_cursor: null,
+            },
+          }),
+        } as Response;
+      if (path.startsWith("/qualities"))
+        return {
+          json: async () => ({
+            ok: true,
+            data: { items: [], next_cursor: null },
+          }),
+        } as Response;
+      if (path.endsWith("/start"))
+        return { json: async () => ({ ok: true, data: session }) } as Response;
+      if (path.includes("/abandon") || path.includes("/snooze"))
+        return { json: async () => ({ ok: true, data: session }) } as Response;
+      return { json: async () => ({ ok: true, data: {} }) } as Response;
+    }),
+  );
+
+  render(<App />);
+  expect(await screen.findAllByText("A UI moment")).toHaveLength(2);
+  fireEvent.click(screen.getAllByRole("button", { name: "Unsnooze" })[0]!);
+  fireEvent.click(screen.getAllByRole("button", { name: "Edit details" })[0]!);
+  fireEvent.change(screen.getByLabelText("Raw note"), {
+    target: { value: "" },
+  });
+  fireEvent.change(screen.getByLabelText("Intensity (optional, 0–4)"), {
+    target: { value: "4" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "reflection" }));
+  expect(
+    screen.getByText("Select a disturbance from the inbox to begin."),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "inbox" }));
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Begin or resume reflection" })[0]!,
+  );
+  expect(
+    await screen.findByText("Step 1 of 6. Every answer is optional."),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Abandon" }));
+  expect(
+    await screen.findByRole("heading", { name: "Unfinished inbox" }),
+  ).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "patterns" }));
+  expect(await screen.findByRole("button", { name: "Restore" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.change(screen.getByLabelText("Description"), {
+    target: { value: "" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "capture" }));
+  fireEvent.change(screen.getByLabelText("What is present?"), {
+    target: { value: "Rejected" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save to inbox" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Capture rejected",
+  );
+});

@@ -49,7 +49,7 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
   if (!body.ok) throw new Error(body.error?.message ?? "Request failed");
   return body.data;
 }
-function App() {
+export function App() {
   const [tab, setTab] = useState<Tab>("inbox"),
     [items, setItems] = useState<Disturbance[]>([]),
     [note, setNote] = useState(""),
@@ -880,8 +880,10 @@ function Settings({ onDeleted }: { onDeleted: () => void }) {
     </section>
   );
 }
-createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+const root = document.getElementById("root");
+if (root)
+  createRoot(root).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  );
