@@ -117,6 +117,19 @@ describe("FreedomService", () => {
     expect(service.transition(item.id, "archived").archived_from).toBe("ready");
     expect(service.transition(item.id, "ready").archived_from).toBeNull();
   });
+  it("preserves independently patched reflection fields", () => {
+    const item = capture();
+    const draft = service.startSession(item.id);
+    const answers = ["plain", null, "fear", null, null, null];
+
+    service.updateSession(draft.id, { answers });
+    const updated = service.updateSession(draft.id, {
+      desired_action: "Ask for ten quiet minutes",
+    });
+
+    expect(updated.answers).toEqual(answers);
+    expect(updated.desired_action).toBe("Ask for ten quiet minutes");
+  });
   it("abandons active drafts on close and supports safe repeated finish", () => {
     const item = capture();
     const draft = service.startSession(item.id);

@@ -559,26 +559,29 @@ export class FreedomService {
     return this.session(row);
   }
   updateSession(id: string, input: unknown): Session {
-    const current = this.getSession(id);
-    if (current.status !== "draft")
-      throw new DomainError(
-        "CONFLICT",
-        "Only a draft reflection can be edited",
-      );
     const parsed = sessionPatch.parse(input);
-    const next = { ...current, ...parsed, updated_at: this.now() };
-    this.db
-      .prepare(
-        "UPDATE sessions SET current_step=?,answers=?,desired_action=?,updated_at=? WHERE id=?",
-      )
-      .run(
-        next.current_step,
-        JSON.stringify(next.answers),
-        next.desired_action,
-        next.updated_at,
-        id,
-      );
-    return this.getSession(id);
+    const update = this.db.transaction(() => {
+      const current = this.getSession(id);
+      if (current.status !== "draft")
+        throw new DomainError(
+          "CONFLICT",
+          "Only a draft reflection can be edited",
+        );
+      const next = { ...current, ...parsed, updated_at: this.now() };
+      this.db
+        .prepare(
+          "UPDATE sessions SET current_step=?,answers=?,desired_action=?,updated_at=? WHERE id=?",
+        )
+        .run(
+          next.current_step,
+          JSON.stringify(next.answers),
+          next.desired_action,
+          next.updated_at,
+          id,
+        );
+      return this.getSession(id);
+    });
+    return update.immediate();
   }
   finishSession(
     id: string,
