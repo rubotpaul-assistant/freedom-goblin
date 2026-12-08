@@ -339,7 +339,10 @@ server.registerTool(
     inputSchema: { id, confirmed: z.literal(true), idempotency_key: key },
     annotations: write,
   },
-  (a) => run(() => service.finishSession(a.id, "completed", a.confirmed)),
+  (a) =>
+    run(() =>
+      service.finishSession(a.id, "completed", a.confirmed, a.idempotency_key),
+    ),
 );
 server.registerTool(
   "freedom_abandon_repatterning",
@@ -348,7 +351,10 @@ server.registerTool(
     inputSchema: { id, idempotency_key: key },
     annotations: write,
   },
-  (a) => run(() => service.finishSession(a.id, "abandoned")),
+  (a) =>
+    run(() =>
+      service.finishSession(a.id, "abandoned", false, a.idempotency_key),
+    ),
 );
 server.registerTool(
   "freedom_delete_repatterning",

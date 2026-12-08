@@ -550,22 +550,34 @@ export class FreedomService {
     id: string,
     target: "completed" | "abandoned",
     confirmed = false,
+    idempotencyKey?: string,
   ): Session {
-    const current = this.getSession(id);
-    if (current.status === target) return current;
-    if (current.status !== "draft")
-      throw new DomainError(
-        "CONFLICT",
-        `Reflection is already ${current.status}`,
-      );
     if (target === "completed" && !confirmed)
       throw new DomainError(
         "VALIDATION_ERROR",
         "Set confirmed to true to complete this reflection",
         "confirmed",
       );
-    const now = this.now();
-    this.db.transaction(() => {
+    const operation =
+      target === "completed" ? "complete_repatterning" : "abandon_repatterning";
+    const payload = target === "completed" ? { id, confirmed: true } : { id };
+    return this.db.transaction(() => {
+      if (idempotencyKey) {
+        const replay = this.getReplay(operation, idempotencyKey, payload);
+        if (replay) return this.getSession(replay.entityId);
+      }
+      const current = this.getSession(id);
+      if (current.status === target) {
+        if (idempotencyKey)
+          this.receipt(operation, idempotencyKey, payload, "session", id);
+        return current;
+      }
+      if (current.status !== "draft")
+        throw new DomainError(
+          "CONFLICT",
+          `Reflection is already ${current.status}`,
+        );
+      const now = this.now();
       this.db
         .prepare(
           "UPDATE sessions SET status=?,completed_at=?,updated_at=? WHERE id=?",
@@ -578,8 +590,10 @@ export class FreedomService {
           now,
           current.disturbance_id,
         );
+      if (idempotencyKey)
+        this.receipt(operation, idempotencyKey, payload, "session", id);
+      return this.getSession(id);
     })();
-    return this.getSession(id);
   }
   deleteSession(id: string): { id: string; deleted: true } {
     const current = this.getSession(id);

@@ -126,18 +126,31 @@ app.patch("/api/sessions/:id", async (request) =>
     service.updateSession((request.params as { id: string }).id, request.body),
   ),
 );
-app.post("/api/sessions/:id/complete", async (request) =>
-  ok(
+app.post("/api/sessions/:id/complete", async (request) => {
+  const body = request.body as {
+    confirmed?: boolean;
+    idempotency_key?: string;
+  };
+  return ok(
     service.finishSession(
       (request.params as { id: string }).id,
       "completed",
-      (request.body as { confirmed?: boolean }).confirmed,
+      body.confirmed,
+      body.idempotency_key,
     ),
-  ),
-);
-app.post("/api/sessions/:id/abandon", async (request) =>
-  ok(service.finishSession((request.params as { id: string }).id, "abandoned")),
-);
+  );
+});
+app.post("/api/sessions/:id/abandon", async (request) => {
+  const body = request.body as { idempotency_key?: string };
+  return ok(
+    service.finishSession(
+      (request.params as { id: string }).id,
+      "abandoned",
+      false,
+      body.idempotency_key,
+    ),
+  );
+});
 app.get("/api/patterns", async (request) => {
   const q = request.query as { cursor?: string; limit?: number };
   return ok(service.listLibrary("pattern", true, q.limit, q.cursor));

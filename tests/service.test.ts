@@ -102,6 +102,38 @@ describe("FreedomService", () => {
     );
     expect(() => service.finishSession(draft.id, "completed", true)).toThrow();
   });
+  it("scopes reflection finish retry keys to their original payload", () => {
+    const first = capture();
+    const firstDraft = service.startSession(first.id);
+    expect(
+      service.finishSession(firstDraft.id, "completed", true, "finish-key")
+        .status,
+    ).toBe("completed");
+    expect(
+      service.finishSession(firstDraft.id, "completed", true, "finish-key").id,
+    ).toBe(firstDraft.id);
+
+    const second = service.createDisturbance(
+      { raw_note: "Another moment" },
+      "capture-2",
+    ).record;
+    const secondDraft = service.startSession(second.id);
+    expect(() =>
+      service.finishSession(secondDraft.id, "completed", true, "finish-key"),
+    ).toThrowError(DomainError);
+    expect(service.getSession(secondDraft.id).status).toBe("draft");
+
+    service.finishSession(secondDraft.id, "abandoned", false, "abandon-key");
+    const third = service.createDisturbance(
+      { raw_note: "A third moment" },
+      "capture-3",
+    ).record;
+    const thirdDraft = service.startSession(third.id);
+    expect(() =>
+      service.finishSession(thirdDraft.id, "abandoned", false, "abandon-key"),
+    ).toThrowError(DomainError);
+    expect(service.getSession(thirdDraft.id).status).toBe("draft");
+  });
   it("creates explicit unique relationships and deletes definitions safely", () => {
     const item = capture();
     const pattern = service.createLibrary("pattern", {

@@ -273,6 +273,9 @@ function App() {
                       setSession(
                         await api(`/sessions/${session.id}/abandon`, {
                           method: "POST",
+                          body: JSON.stringify({
+                            idempotency_key: crypto.randomUUID(),
+                          }),
                         }),
                       );
                       setSession(null);
@@ -289,7 +292,10 @@ function App() {
                       if (saveFailed.current) return;
                       await api(`/sessions/${session.id}/complete`, {
                         method: "POST",
-                        body: JSON.stringify({ confirmed: true }),
+                        body: JSON.stringify({
+                          confirmed: true,
+                          idempotency_key: crypto.randomUUID(),
+                        }),
                       });
                       setSession(null);
                       sessionRef.current = null;
