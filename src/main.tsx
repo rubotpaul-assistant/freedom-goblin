@@ -100,6 +100,7 @@ function App() {
   };
   const start = async (id: string) => {
     try {
+      await saveQueue.current;
       const started = await api<Session>(`/disturbances/${id}/start`, {
         method: "POST",
       });
@@ -126,8 +127,10 @@ function App() {
           method: "PATCH",
           body: JSON.stringify(patch),
         });
-        sessionRef.current = saved;
-        setSession(saved);
+        if (sessionRef.current?.id === saved.id) {
+          sessionRef.current = saved;
+          setSession(saved);
+        }
       })
       .catch((reason: unknown) => {
         saveFailed.current = true;
@@ -272,6 +275,8 @@ function App() {
                           method: "POST",
                         }),
                       );
+                      setSession(null);
+                      sessionRef.current = null;
                       await refresh();
                       setTab("inbox");
                     }}
