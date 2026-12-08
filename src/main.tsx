@@ -20,10 +20,9 @@ const questions = [
   "What would embody that quality now, if any action is wanted?",
 ];
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`/api${path}`, {
-    headers: { "content-type": "application/json" },
-    ...options,
-  });
+  const request: RequestInit = { ...options };
+  if (options?.body) request.headers = { "content-type": "application/json" };
+  const response = await fetch(`/api${path}`, request);
   const body = (await response.json()) as {
     ok: boolean;
     data: T;
