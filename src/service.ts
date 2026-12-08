@@ -1071,6 +1071,18 @@ export class FreedomService {
         { mode: 0o600 },
       );
     }
+    const attachmentsDir = join(dir, "attachments");
+    mkdirSync(attachmentsDir, { recursive: true, mode: 0o700 });
+    const managedAttachments = this.db
+      .prepare("SELECT filename FROM attachments WHERE filename IS NOT NULL")
+      .all() as Row[];
+    for (const attachment of managedAttachments) {
+      const filename = basename(String(attachment.filename));
+      copyFileSync(
+        join(this.dataDir, "attachments", filename),
+        join(attachmentsDir, filename),
+      );
+    }
     return { path: dir };
   }
   deleteAllData(confirmation: string): { deleted: true; at: string } {

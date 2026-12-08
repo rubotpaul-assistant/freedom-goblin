@@ -245,6 +245,9 @@ describe("FreedomService", () => {
     );
     const csv = service.exportData("csv").path;
     expect(existsSync(join(csv, "disturbances.csv"))).toBe(true);
+    expect(existsSync(join(csv, "attachments", attachment.filename!))).toBe(
+      true,
+    );
     expect(() => service.deleteAllData("no")).toThrow();
     expect(service.deleteAllData("DELETE_ALL_USER_DATA").deleted).toBe(true);
     expect(service.listDisturbances().items).toHaveLength(0);
