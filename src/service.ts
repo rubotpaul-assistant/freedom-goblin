@@ -27,6 +27,13 @@ import {
 type Row = Record<string, unknown>;
 type Clock = () => Date;
 const textFields = [
+  "name",
+  "description",
+  "common_triggers",
+  "protective_purpose",
+  "notes",
+  "embodiment_cues",
+  "practices",
   "title",
   "raw_note",
   "what_happened",

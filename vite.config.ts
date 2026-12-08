@@ -6,7 +6,9 @@ export default defineConfig({
   server: {
     host: "127.0.0.1",
     port: 5173,
-    proxy: { "/api": "http://127.0.0.1:4317" },
+    proxy: {
+      "/api": `http://127.0.0.1:${process.env.FREEDOM_PORT ?? "4317"}`,
+    },
   },
   build: { outDir: "dist/web" },
 });
