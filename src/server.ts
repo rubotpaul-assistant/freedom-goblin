@@ -8,13 +8,27 @@ import type { FreedomService } from "./service.js";
 export function buildApp(service: FreedomService = createService()) {
   const app = Fastify({ logger: false, bodyLimit: 1_000_000 });
   app.addHook("onRequest", async (request, reply) => {
+    const host = request.headers.host;
+    if (
+      !host ||
+      !/^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i.test(host)
+    ) {
+      return reply.code(403).send({
+        ok: false,
+        error: {
+          code: "UNAUTHORIZED",
+          message: "Non-local Host blocked",
+          field: null,
+        },
+      });
+    }
     if (["POST", "PATCH", "PUT", "DELETE"].includes(request.method)) {
       const origin = request.headers.origin;
       if (
         origin &&
         !["http://127.0.0.1:5173", "http://localhost:5173"].includes(origin)
       ) {
-        await reply.code(403).send({
+        return reply.code(403).send({
           ok: false,
           error: {
             code: "UNAUTHORIZED",

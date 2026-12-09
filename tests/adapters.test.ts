@@ -46,6 +46,24 @@ describe("application adapters", () => {
     expect(
       (
         await request({
+          method: "GET",
+          url: "/api/disturbances",
+          headers: { host: "attacker.example:4317" },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await request({
+          method: "GET",
+          url: "/api/disturbances",
+          headers: { host: "127.0.0.1:4317" },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await request({
           method: "POST",
           url: "/api/disturbances",
           headers: { origin: "https://example.com" },
