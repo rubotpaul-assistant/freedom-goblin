@@ -58,10 +58,12 @@ export function App() {
     [patterns, setPatterns] = useState<Pattern[]>([]),
     [qualities, setQualities] = useState<Quality[]>([]),
     [editing, setEditing] = useState<Disturbance | null>(null),
-    [filters, setFilters] = useState<InboxFilters>(emptyFilters);
+    [filters, setFilters] = useState<InboxFilters>(emptyFilters),
+    [startingReflection, setStartingReflection] = useState(false);
   const sessionRef = useRef<Session | null>(null);
   const saveQueue = useRef(Promise.resolve());
   const saveFailed = useRef(false);
+  const startPending = useRef(false);
   const loadLibrary = async <T,>(
     path: string,
     setter: (items: T[]) => void,
@@ -126,6 +128,9 @@ export function App() {
     }
   };
   const start = async (id: string) => {
+    if (startPending.current) return;
+    startPending.current = true;
+    setStartingReflection(true);
     try {
       await saveQueue.current;
       const started = await api<Session>(`/disturbances/${id}/start`, {
@@ -139,6 +144,9 @@ export function App() {
       setTab("reflection");
     } catch (x) {
       setError(x instanceof Error ? x.message : "Could not start");
+    } finally {
+      startPending.current = false;
+      setStartingReflection(false);
     }
   };
   const save = async (step: number, value: string) => {
@@ -385,7 +393,10 @@ export function App() {
                         ? "Unsnooze"
                         : "Snooze one day"}
                     </button>
-                    <button onClick={() => void start(x.id)}>
+                    <button
+                      disabled={startingReflection}
+                      onClick={() => void start(x.id)}
+                    >
                       Begin or resume reflection
                     </button>
                   </div>
@@ -424,7 +435,7 @@ export function App() {
             {!session ? (
               <p>Select a disturbance from the inbox to begin.</p>
             ) : (
-              <>
+              <React.Fragment key={session.id}>
                 <p>
                   Step {session.current_step} of 6. Every answer is optional.
                 </p>
@@ -488,7 +499,7 @@ export function App() {
                     Complete reflection
                   </button>
                 </div>
-              </>
+              </React.Fragment>
             )}
           </section>
         )}

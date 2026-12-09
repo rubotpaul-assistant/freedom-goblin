@@ -488,3 +488,59 @@ it("covers pagination, snoozed restoration, abandonment, empty values, and visib
     "Capture rejected",
   );
 });
+
+it("prevents overlapping reflection starts from replacing the active draft", async () => {
+  let resolveStart: ((response: Response) => void) | undefined;
+  let startRequests = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      const path = input.replace("/api", "");
+      if (path.startsWith("/unfinished"))
+        return {
+          json: async () => ({
+            ok: true,
+            data: {
+              items: [
+                disturbance,
+                { ...disturbance, id: "00000000-0000-4000-8000-000000000005" },
+              ],
+              next_cursor: null,
+            },
+          }),
+        } as Response;
+      if (path.startsWith("/patterns") || path.startsWith("/qualities"))
+        return {
+          json: async () => ({
+            ok: true,
+            data: { items: [], next_cursor: null },
+          }),
+        } as Response;
+      if (path.endsWith("/start")) {
+        startRequests += 1;
+        return new Promise<Response>((resolve) => {
+          resolveStart = resolve;
+        });
+      }
+      return { json: async () => ({ ok: true, data: {} }) } as Response;
+    }),
+  );
+
+  render(<App />);
+  const startButtons = await screen.findAllByRole("button", {
+    name: "Begin or resume reflection",
+  });
+  fireEvent.click(startButtons[0]!);
+  fireEvent.click(startButtons[1]!);
+
+  await waitFor(() => expect(startRequests).toBe(1));
+  expect(startButtons.every((button) => button.hasAttribute("disabled"))).toBe(
+    true,
+  );
+  resolveStart?.({
+    json: async () => ({ ok: true, data: session }),
+  } as Response);
+  expect(
+    await screen.findByText("Step 1 of 6. Every answer is optional."),
+  ).toBeTruthy();
+});
