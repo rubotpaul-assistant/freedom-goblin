@@ -508,6 +508,7 @@ export function App() {
               });
               await refresh();
             }}
+            onError={setError}
             onChanged={refresh}
           />
         )}
@@ -527,6 +528,7 @@ export function App() {
               });
               await refresh();
             }}
+            onError={setError}
             onChanged={refresh}
           />
         )}
@@ -683,6 +685,7 @@ function Library({
   items,
   fields,
   onAdd,
+  onError,
   onChanged,
 }: {
   title: string;
@@ -690,6 +693,7 @@ function Library({
   items: Array<Pattern | Quality>;
   fields: string;
   onAdd: (name: string) => Promise<void>;
+  onError: (message: string) => void;
   onChanged: () => Promise<unknown>;
 }) {
   const [name, setName] = useState("");
@@ -701,9 +705,17 @@ function Library({
       <h2>{title}</h2>
       <p>{fields}</p>
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          void onAdd(name).then(() => setName(""));
+          try {
+            await onAdd(name);
+            setName("");
+            onError("");
+          } catch (error) {
+            onError(
+              error instanceof Error ? error.message : "Could not add item",
+            );
+          }
         }}
       >
         <label>

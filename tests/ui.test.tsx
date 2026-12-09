@@ -84,6 +84,41 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("surfaces library creation failures and retains the entered name", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, options?: RequestInit) => {
+      const path = input.replace("/api", "");
+      if (path === "/patterns" && options?.method === "POST") {
+        return {
+          json: async () => ({
+            ok: false,
+            error: { message: "Name must not be blank" },
+          }),
+        } as Response;
+      }
+      const data = path.startsWith("/unfinished")
+        ? { items: [disturbance], next_cursor: null }
+        : path.startsWith("/patterns")
+          ? { items: [pattern], next_cursor: null }
+          : { items: [quality], next_cursor: null };
+      return { json: async () => ({ ok: true, data }) } as Response;
+    }),
+  );
+
+  render(<App />);
+  await screen.findByText("A UI moment");
+  fireEvent.click(screen.getByRole("button", { name: "patterns" }));
+  const input = screen.getByLabelText("Name") as HTMLInputElement;
+  fireEvent.change(input, { target: { value: "   " } });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Name must not be blank",
+  );
+  expect(input.value).toBe("   ");
+});
+
 it("drives the browser application across capture, inbox, reflection, libraries, history, settings, and help", async () => {
   render(<App />);
   expect(await screen.findByText("A UI moment")).toBeTruthy();
