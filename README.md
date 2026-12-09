@@ -1,127 +1,44 @@
-# freedom-goblin
+# Freedom Goblin
 
-Freedom Goblin - A quality-controlled TypeScript project generated with
-Start Green Stay Green.
+A local-first reflection application and MCP server inspired by Scott Britton's Freedom Log and Re-Patterning practice. It captures disturbances, keeps an unfinished inbox, supports a resumable optional six-step reflection, and lets the user author patterns and openhearted qualities. It does not interpret private writing or provide therapy, diagnosis, or emergency support.
 
-## Description
+## Setup and run
 
-This project was generated with maximum quality standards from day one, including:
-
-- ✅ Comprehensive testing infrastructure (Jest with 90%+ coverage requirement)
-- ✅ Code quality tools (ESLint, Prettier, TypeScript)
-- ✅ Security scanning (npm audit)
-- ✅ Type safety (strict TypeScript configuration)
-- ✅ Pre-commit hooks (quality checks)
-- ✅ CI/CD pipeline (GitHub Actions)
-- ✅ AI-assisted development (Claude Code skills and subagents)
-
-## Installation
+Requires the current Node.js LTS and npm.
 
 ```bash
-# Clone the repository
-git clone <repository-url>
-cd freedom-goblin
-
-# Install dependencies
-npm install
-
-# Install pre-commit hooks
-pre-commit install
+npm ci
+npm run server   # loopback API on http://127.0.0.1:4317
+npm run dev      # in another shell; UI on http://127.0.0.1:5173
 ```
 
-## Usage
+`FREEDOM_DATA_DIR` selects the application-data directory; the default is `~/.local/share/freedom-goblin`. SQLite, imported attachments, and exports live there. The database is not application-level encrypted; OS file permissions are the at-rest protection. The app makes no external requests.
 
-Run the Hello World application:
+## MCP
+
+```json
+{
+  "mcpServers": {
+    "freedom": {
+      "command": "npm",
+      "args": ["run", "mcp"],
+      "cwd": "/absolute/path/to/freedom-goblin",
+      "env": { "FREEDOM_DATA_DIR": "/absolute/path/to/private/freedom-data" }
+    }
+  }
+}
+```
+
+MCP uses stdio and the same service and SQLite database as HTTP. See [docs/mcp.md](docs/mcp.md) for every tool and examples.
+
+## Quality and data control
 
 ```bash
+./scripts/check-all.sh
 npm run build
-npm start
+npm run test:e2e
 ```
 
-Expected output:
-```
-Hello from freedom-goblin!
-```
+The settings screen and MCP expose JSON/CSV export and confirmed full deletion. Deleting exports or external backups is the user's responsibility. There are no reminders, accounts, analytics, sync, AI calls, or cloud deployment.
 
-## Development
-
-### Running Quality Checks
-
-```bash
-# Run all tests
-npm test
-
-# Run tests with coverage
-npm run test:coverage
-
-# Run linter
-npm run lint
-
-# Run linter with auto-fix
-npm run lint:fix
-
-# Format code
-npm run format
-
-# Build project
-npm run build
-```
-
-### Quality Tools
-
-This project includes:
-
-- **Jest**: Testing framework with 90%+ coverage requirement
-- **ESLint**: JavaScript/TypeScript linter
-- **Prettier**: Code formatter
-- **TypeScript**: Static type checker
-- **npm audit**: Dependency vulnerability scanner
-
-### Project Structure
-
-```
-freedom-goblin/
-├── src/                  # Source code
-│   └── index.ts
-├── tests/                # Test suite
-│   └── index.test.ts
-├── scripts/              # Quality control scripts
-├── .github/workflows/    # CI/CD pipelines
-├── .claude/              # AI subagents and skills
-├── package.json          # Dependencies and scripts
-├── tsconfig.json         # TypeScript configuration
-├── jest.config.js        # Jest configuration
-├── .eslintrc.js          # ESLint configuration
-└── .prettierrc           # Prettier configuration
-```
-
-### Testing
-
-```bash
-# Run tests
-npm test
-
-# Run tests with coverage
-npm run test:coverage
-
-# Run tests in watch mode
-npm run test:watch
-```
-
-### Code Quality
-
-This project maintains MAXIMUM QUALITY standards:
-
-- **Test Coverage**: ≥90% required
-- **Type Coverage**: 100% type safety with strict TypeScript
-- **All Linters**: Must pass with zero violations
-- **Code Style**: Enforced by Prettier
-
-## License
-
-MIT License
-
-## Attribution
-
-Generated with [Start Green Stay Green](https://github.com/Geoffe-Ga/start_green_stay_green)
-- Maximum quality TypeScript projects from day one.
+Attribution: [Scott Britton, “The Freedom Log — The Simple, Most Transformative Practice For My Consciousness Evolution”](https://blog.scottbritton.me/p/the-freedom-log-the-simple-most-transformative). No endorsement is claimed.

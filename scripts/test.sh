@@ -57,19 +57,19 @@ if $VERBOSE; then
     set -x
 fi
 
-echo "=== Running Tests (Jest) ==="
+echo "=== Running Tests (Vitest) ==="
 
-JEST_ARGS=()
+TEST_ARGS=(run)
 
 if $COVERAGE; then
-    JEST_ARGS+=(--coverage)
+    TEST_ARGS+=(--coverage)
 fi
 
 if $WATCH; then
-    JEST_ARGS+=(--watch)
+    TEST_ARGS=(--watch)
 fi
 
-npx jest ${JEST_ARGS[@]+"${JEST_ARGS[@]}"} || { echo "✗ Tests failed" >&2; exit 1; }
+npx vitest ${TEST_ARGS[@]+"${TEST_ARGS[@]}"} || { echo "✗ Tests failed" >&2; exit 1; }
 
 echo "✓ Tests passed"
 exit 0

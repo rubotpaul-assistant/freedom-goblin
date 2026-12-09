@@ -1,0 +1,174 @@
+import { z } from "zod";
+
+export const disturbanceStatuses = [
+  "inbox",
+  "ready",
+  "in_repatterning",
+  "integrated",
+  "closed",
+  "archived",
+] as const;
+export type DisturbanceStatus = (typeof disturbanceStatuses)[number];
+export type EntityStatus = "active" | "archived";
+export type SessionStatus = "draft" | "completed" | "abandoned";
+
+export interface Disturbance {
+  id: string;
+  title: string | null;
+  raw_note: string | null;
+  occurred_at: string;
+  intensity: number | null;
+  context_tags: string[];
+  status: DisturbanceStatus;
+  archived_from: Exclude<DisturbanceStatus, "archived"> | null;
+  snoozed_until: string | null;
+  what_happened: string | null;
+  sensations: string | null;
+  emotions: string | null;
+  judgments: string | null;
+  resistance: string | null;
+  desired_outcome: string | null;
+  people_context: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface Pattern {
+  id: string;
+  name: string;
+  description: string | null;
+  common_triggers: string | null;
+  protective_purpose: string | null;
+  notes: string | null;
+  status: EntityStatus;
+  created_at: string;
+  updated_at: string;
+}
+export interface Quality {
+  id: string;
+  name: string;
+  description: string | null;
+  embodiment_cues: string | null;
+  practices: string | null;
+  status: EntityStatus;
+  created_at: string;
+  updated_at: string;
+}
+export interface Session {
+  id: string;
+  disturbance_id: string;
+  started_at: string;
+  completed_at: string | null;
+  current_step: number;
+  answers: Array<string | null>;
+  desired_action: string | null;
+  status: SessionStatus;
+  created_at: string;
+  updated_at: string;
+}
+export interface Attachment {
+  id: string;
+  disturbance_id: string;
+  kind: "link" | "file";
+  label: string;
+  url: string | null;
+  filename: string | null;
+  media_type: string | null;
+  size: number | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface Page<T> {
+  items: T[];
+  next_cursor: string | null;
+}
+export interface Mutation<T> {
+  record: T;
+  replayed: boolean;
+}
+
+const timestamp = z.string().datetime({ offset: true });
+const nullableText = z.string().max(20_000).nullable().optional();
+export const disturbanceCreate = z
+  .object({
+    title: z.string().max(500).nullable().optional(),
+    raw_note: nullableText,
+    occurred_at: timestamp.optional(),
+    intensity: z.number().int().min(0).max(4).nullable().optional(),
+    context_tags: z.array(z.string().min(1).max(80)).max(30).optional(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (!value.title?.trim() && !value.raw_note?.trim())
+      context.addIssue({
+        code: "custom",
+        message: "Enter a title or note",
+        path: ["raw_note"],
+      });
+  });
+export const disturbancePatch = z
+  .object({
+    title: z.string().max(500).nullable().optional(),
+    raw_note: nullableText,
+    occurred_at: timestamp.optional(),
+    intensity: z.number().int().min(0).max(4).nullable().optional(),
+    context_tags: z.array(z.string().min(1).max(80)).max(30).optional(),
+    status: z.enum(disturbanceStatuses).optional(),
+    what_happened: nullableText,
+    sensations: nullableText,
+    emotions: nullableText,
+    judgments: nullableText,
+    resistance: nullableText,
+    desired_outcome: nullableText,
+    people_context: nullableText,
+  })
+  .strict();
+export const libraryCreate = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    description: nullableText,
+    common_triggers: nullableText,
+    protective_purpose: nullableText,
+    notes: nullableText,
+    embodiment_cues: nullableText,
+    practices: nullableText,
+  })
+  .strict();
+export const sessionPatch = z
+  .object({
+    current_step: z.number().int().min(1).max(6).optional(),
+    answers: z.array(z.string().max(20_000).nullable()).length(6).optional(),
+    desired_action: nullableText,
+  })
+  .strict();
+export const pagination = z
+  .object({
+    limit: z.number().int().min(1).max(100).default(50),
+    cursor: z.string().optional(),
+  })
+  .strict();
+
+export class DomainError extends Error {
+  constructor(
+    public readonly code:
+      | "VALIDATION_ERROR"
+      | "NOT_FOUND"
+      | "CONFLICT"
+      | "NO_MATCH"
+      | "UNAUTHORIZED",
+    message: string,
+    public readonly field: string | null = null,
+  ) {
+    super(message);
+  }
+}
+
+export function requireOffsetTimestamp(value: string, field: string): string {
+  const parsed = timestamp.safeParse(value);
+  if (!parsed.success)
+    throw new DomainError(
+      "VALIDATION_ERROR",
+      `${field} must be an offset-bearing ISO 8601 timestamp`,
+      field,
+    );
+  return new Date(value).toISOString();
+}

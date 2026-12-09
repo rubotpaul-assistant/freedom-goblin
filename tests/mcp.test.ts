@@ -1,0 +1,63 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { afterEach, beforeEach, expect, it } from "vitest";
+
+let dir: string;
+let client: Client;
+let transport: StdioClientTransport;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "freedom-mcp-"));
+  transport = new StdioClientTransport({
+    command: process.execPath,
+    args: ["--import", "tsx", "src/mcp.ts"],
+    env: { ...process.env, FREEDOM_DATA_DIR: dir } as Record<string, string>,
+  });
+  client = new Client({ name: "freedom-test", version: "1.0.0" });
+  await client.connect(transport);
+});
+
+afterEach(async () => {
+  await client.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+it("discovers the complete tool surface and calls through stdio", async () => {
+  const tools = await client.listTools();
+  expect(tools.tools.length).toBeGreaterThanOrEqual(29);
+  expect(tools.tools.map((tool) => tool.name)).toContain("freedom_export_data");
+  const patternSchema = tools.tools.find(
+    (tool) => tool.name === "freedom_create_pattern",
+  )!.inputSchema as { properties: Record<string, unknown> };
+  const qualitySchema = tools.tools.find(
+    (tool) => tool.name === "freedom_create_quality",
+  )!.inputSchema as { properties: Record<string, unknown> };
+  expect(patternSchema.properties).toHaveProperty("notes");
+  expect(patternSchema.properties).not.toHaveProperty("practices");
+  expect(qualitySchema.properties).toHaveProperty("practices");
+  expect(qualitySchema.properties).not.toHaveProperty("notes");
+  const created = await client.callTool({
+    name: "freedom_create_disturbance",
+    arguments: { idempotency_key: "mcp-1", raw_note: "private MCP test" },
+  });
+  expect(created.structuredContent).toMatchObject({
+    ok: true,
+    data: { record: { status: "inbox" }, replayed: false },
+  });
+  const unfinished = await client.callTool({
+    name: "freedom_list_unfinished",
+    arguments: {},
+  });
+  expect(unfinished.structuredContent).toMatchObject({
+    ok: true,
+    data: { items: [{ raw_note: "private MCP test" }] },
+  });
+  const invalid = await client.callTool({
+    name: "freedom_delete_all_data",
+    arguments: { confirmation: "wrong" },
+  });
+  expect(invalid.isError).toBe(true);
+});
