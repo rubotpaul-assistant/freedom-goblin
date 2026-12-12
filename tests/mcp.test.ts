@@ -61,3 +61,60 @@ it("discovers the complete tool surface and calls through stdio", async () => {
   });
   expect(invalid.isError).toBe(true);
 });
+
+it("serves inline Workshop exports from each tester's persistent store", async () => {
+  const hostedClient = async (store: string) => {
+    const hosted = new Client({ name: "workshop-test", version: "1" });
+    await hosted.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: ["--import", "tsx", "src/mcp.ts"],
+        env: {
+          ...process.env,
+          WORKSHOP_DATA_DIR: join(dir, store),
+          FREEDOM_DATA_DIR: dir,
+        } as Record<string, string>,
+      }),
+    );
+    return hosted;
+  };
+  const writer = await hostedClient("first");
+  try {
+    const result = await writer.callTool({
+      name: "freedom_create_disturbance",
+      arguments: { title: "Fixture", idempotency_key: "one" },
+    });
+    expect(result.structuredContent).toMatchObject({ ok: true });
+  } finally {
+    await writer.close();
+  }
+  for (const [store, expected] of [
+    ["first", [{ title: "Fixture" }]],
+    ["second", []],
+  ] as const) {
+    const reader = await hostedClient(store);
+    try {
+      const result = await reader.callTool({
+        name: "freedom_export_data",
+        arguments: { format: "json" },
+      });
+      expect(result.structuredContent).toMatchObject({
+        ok: true,
+        data: { disturbances: expected },
+      });
+      const csv = await reader.callTool({
+        name: "freedom_export_data",
+        arguments: { format: "csv" },
+      });
+      expect(csv.structuredContent).toMatchObject({
+        ok: true,
+        data: {
+          "disturbances.csv":
+            store === "first" ? expect.stringContaining("Fixture") : "",
+        },
+      });
+    } finally {
+      await reader.close();
+    }
+  }
+}, 20000);

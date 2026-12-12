@@ -1045,9 +1045,8 @@ export class FreedomService {
       );
     return { id, deleted: true };
   }
-  exportData(format: "json" | "csv"): { path: string } {
-    const stamp = this.now().replaceAll(":", "-");
-    const snapshot = this.db.transaction(() => ({
+  private exportSnapshot() {
+    return this.db.transaction(() => ({
       disturbances: this.db
         .prepare("SELECT * FROM disturbances ORDER BY occurred_at,id")
         .all() as Row[],
@@ -1071,6 +1070,43 @@ export class FreedomService {
         .prepare("SELECT * FROM pattern_qualities")
         .all() as Row[],
     }))();
+  }
+  private jsonExport(snapshot: ReturnType<FreedomService["exportSnapshot"]>) {
+    return {
+      schema_version: 1,
+      disturbances: snapshot.disturbances.map((row) => this.disturbance(row)),
+      patterns: snapshot.patterns,
+      qualities: snapshot.qualities,
+      sessions: snapshot.sessions.map((row) => this.session(row)),
+      attachments: snapshot.attachments,
+      relationships: {
+        disturbance_patterns: snapshot.disturbance_patterns,
+        session_qualities: snapshot.session_qualities,
+        pattern_qualities: snapshot.pattern_qualities,
+      },
+    };
+  }
+  private csvExport(snapshot: ReturnType<FreedomService["exportSnapshot"]>) {
+    const files: Record<string, string> = {};
+    for (const [table, rows] of Object.entries(snapshot)) {
+      const headers = rows[0] ? Object.keys(rows[0]) : [];
+      const cell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+      files[`${table}.csv`] = [
+        headers.map(cell).join(","),
+        ...rows.map((r) => headers.map((h) => cell(r[h])).join(",")),
+      ].join("\n");
+    }
+    return files;
+  }
+  exportRecords(format: "json" | "csv") {
+    const snapshot = this.exportSnapshot();
+    return format === "json"
+      ? this.jsonExport(snapshot)
+      : this.csvExport(snapshot);
+  }
+  exportData(format: "json" | "csv"): { path: string } {
+    const stamp = this.now().replaceAll(":", "-");
+    const snapshot = this.exportSnapshot();
     if (format === "json") {
       const dir = join(this.dataDir, "exports", `freedom-${stamp}-json`);
       mkdirSync(join(dir, "attachments"), {
@@ -1078,19 +1114,7 @@ export class FreedomService {
         mode: 0o700,
       });
       const path = join(dir, "data.json");
-      const payload = {
-        schema_version: 1,
-        disturbances: snapshot.disturbances.map((row) => this.disturbance(row)),
-        patterns: snapshot.patterns,
-        qualities: snapshot.qualities,
-        sessions: snapshot.sessions.map((row) => this.session(row)),
-        attachments: snapshot.attachments,
-        relationships: {
-          disturbance_patterns: snapshot.disturbance_patterns,
-          session_qualities: snapshot.session_qualities,
-          pattern_qualities: snapshot.pattern_qualities,
-        },
-      };
+      const payload = this.jsonExport(snapshot);
       writeFileSync(path, JSON.stringify(payload, null, 2), { mode: 0o600 });
       for (const attachment of payload.attachments as Row[]) {
         if (attachment.filename)
@@ -1107,28 +1131,8 @@ export class FreedomService {
     }
     const dir = join(this.dataDir, "exports", `freedom-${stamp}`);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const tables = [
-      "disturbances",
-      "patterns",
-      "qualities",
-      "sessions",
-      "attachments",
-      "disturbance_patterns",
-      "session_qualities",
-      "pattern_qualities",
-    ] as const;
-    for (const table of tables) {
-      const rows = snapshot[table];
-      const headers = rows[0] ? Object.keys(rows[0]) : [];
-      const cell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
-      writeFileSync(
-        join(dir, `${table}.csv`),
-        [
-          headers.map(cell).join(","),
-          ...rows.map((r) => headers.map((h) => cell(r[h])).join(",")),
-        ].join("\n"),
-        { mode: 0o600 },
-      );
+    for (const [name, csv] of Object.entries(this.csvExport(snapshot))) {
+      writeFileSync(join(dir, name), csv, { mode: 0o600 });
     }
     const attachmentsDir = join(dir, "attachments");
     mkdirSync(attachmentsDir, { recursive: true, mode: 0o700 });
