@@ -1,63 +1,41 @@
 # Freedom Goblin
 
-A local-first reflection application and MCP server inspired by Scott Britton's Freedom Log and Re-Patterning practice. It captures disturbances, keeps an unfinished inbox, supports a resumable optional six-step reflection, and lets the user author patterns and openhearted qualities. It does not interpret private writing or provide therapy, diagnosis, or emergency support.
+Ever come up with the perfect reply three hours after a conversation? Freedom
+Goblin gives you somewhere private to put the moment while it's fresh, then
+come back to what bothered you when you have time to think.
 
-## Setup and run
+Capture a disturbance in a sentence. Leave it in the unfinished inbox, snooze
+it, or open a guided reflection you can pause and resume. If a familiar
+pattern shows up, give it a name in your own words. You can link it to the
+moment and describe a quality you want to bring to the next one.
 
-Requires the current Node.js LTS and npm.
+## Open your local journal
 
-```bash
+From the repository root with Node.js and npm installed:
+
+```sh
 npm ci
-npm run server   # loopback API on http://127.0.0.1:4317
-npm run dev      # in another shell; UI on http://127.0.0.1:5173
+npm run server
 ```
 
-`FREEDOM_DATA_DIR` selects the application-data directory; the default is `~/.local/share/freedom-goblin`. SQLite, imported attachments, and exports live there. The database is not application-level encrypted; OS file permissions are the at-rest protection. The local app stores its data on your machine.
+Leave the API running. In a second terminal at the repository root, run
+`npm run dev` and open the local address Vite prints. The browser and the
+Model Context Protocol (MCP) adapter use the same journal. Configure your MCP client to launch
+`npm run --silent mcp` from the repository root. The
+[MCP guide](docs/mcp.md) gives the tool arguments and examples.
 
-## MCP
+Set `FREEDOM_DATA_DIR` to choose where local records, attachments, and exports
+live. The local app relies on filesystem permissions to protect private
+writing. Full deletion clears the active journal. Manage exported files and
+external backups separately.
 
-```json
-{
-  "mcpServers": {
-    "freedom": {
-      "command": "npm",
-      "args": ["run", "--silent", "mcp"],
-      "cwd": "/absolute/path/to/freedom-goblin",
-      "env": { "FREEDOM_DATA_DIR": "/absolute/path/to/private/freedom-data" }
-    }
-  }
-}
-```
+## Try it with your assistant
 
-The local MCP server uses stdio and shares the browser app’s SQLite database when both select the same data directory. See [docs/mcp.md](docs/mcp.md) for every tool and examples.
+Add `https://geoffe-gallinger.com/workshop/freedom-goblin/mcp` as a remote MCP connector, then sign in through Creekmasons. Try it with a sample reflection. The Workshop keeps a separate journal for your account on Railway. Your local journal stays on your machine.
 
-## Try the Workshop connector
+Keep original files when attaching them to a Workshop entry. You can export attachment metadata and links, but the connector has no file-download tool. Local exports include copies of the files. [Hosted attachment policy](https://github.com/rubotpaul-assistant/freedom-goblin/issues/7)
 
-In a remote MCP client, use `https://geoffe-gallinger.com/workshop/freedom-goblin/mcp` and authorize through Creekmasons. Use sample reflections when testing. The connector exposes 33 tools before scope filtering, with 10 read and 23 write operations. Your account grant determines the tools the client sees. The browser editor runs locally, and Workshop data stays in a separate account store on Railway. There is no automatic synchronization.
+## Origin
 
-For file attachments, keep the original file. The hosted connector can store or delete a file, and can export its metadata, but has no file-download tool. Link attachments preserve the URL. Local filesystem exports include copies of managed files. [Hosted attachment policy decision](https://github.com/rubotpaul-assistant/freedom-goblin/issues/7)
-
-## Workshop deployment
-
-Deploy the root Dockerfile in the same Railway environment as `creekmasons-auth`.
-Mount a persistent volume at `/data` and run one replica. Set `CLERK_ISSUER`
-to the Creekmasons Clerk issuer and `WORKSHOP_SERVICE_KEY` to the product's
-matching private authorization credential. The gateway listens on Railway's
-`PORT`, checks the product grant for each MCP request, and opens a SQLite store
-in the verified account's directory. Hosted exports return record data and attachment metadata inline.
-
-Cloudflare routes the connector at
-`https://geoffe-gallinger.com/workshop/freedom-goblin/mcp` and its
-OAuth protected-resource metadata to the service. Railway probes `/healthz`.
-
-## Quality and data control
-
-```bash
-./scripts/check-all.sh
-npm run build
-npm run test:e2e
-```
-
-The settings screen and MCP expose JSON/CSV export and confirmed full deletion. Deleting exports or external backups is the user's responsibility. Freedom provides explicit capture and reflection tools. It has no reminders, automated interpretation, or analytics.
-
-Attribution: [Scott Britton, “The Freedom Log — The Simple, Most Transformative Practice For My Consciousness Evolution”](https://blog.scottbritton.me/p/the-freedom-log-the-simple-most-transformative). No endorsement is claimed.
+The reflection practice draws on Scott Britton's Freedom Log and Re-Patterning
+work. [Read Britton's introduction to the Freedom Log](https://blog.scottbritton.me/p/the-freedom-log-the-simple-most-transformative).

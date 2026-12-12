@@ -33,3 +33,9 @@ Successful operations return `{ok:true,data}` as structured MCP content. Domain 
 | `freedom_delete_all_data` | exact `confirmation:"DELETE_ALL_USER_DATA"`; destructive, returns timestamped receipt. |
 
 Example call: `freedom_start_repatterning({disturbance_id:"…",idempotency_key:"start-2026-12-08-1"})`. Validation failures use `VALIDATION_ERROR`; bad transitions and changed idempotency payloads use `CONFLICT`; missing records use `NOT_FOUND`; absent links use `NO_MATCH`; rejected file access uses `UNAUTHORIZED`.
+
+## Workshop operation
+
+The remote connector has 10 read tools and 23 write tools before the gateway filters by the account's scopes. Use the root Dockerfile and mount a persistent Railway volume at `/data` with one replica. The gateway listens on `PORT` and serves `/healthz`. Configure the Creekmasons `CLERK_ISSUER` and the product's matching private `WORKSHOP_SERVICE_KEY`. Each call is authorized by the private Creekmasons service before a tool runs in the account's own data directory.
+
+Cloudflare serves both the Workshop MCP endpoint and its OAuth protected-resource metadata at `/.well-known/oauth-protected-resource/workshop/freedom-goblin/mcp`.
