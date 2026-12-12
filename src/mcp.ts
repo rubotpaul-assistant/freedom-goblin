@@ -9,6 +9,7 @@ import type { FreedomService } from "./service.js";
 
 export function createMcpServer(service: FreedomService = createService()) {
   const server = new McpServer({ name: "freedom-goblin", version: "0.1.0" });
+  const hosted = Boolean(process.env.WORKSHOP_DATA_DIR);
   const id = z.string().uuid(),
     key = z.string().min(1).max(200);
   const page = {
@@ -160,17 +161,19 @@ export function createMcpServer(service: FreedomService = createService()) {
   );
   for (const type of ["pattern", "quality"] as const) {
     const prefix = type === "pattern" ? "pattern" : "quality";
-    const libraryFields =
-      type === "pattern"
-        ? {
-            common_triggers: z.string().nullable().optional(),
-            protective_purpose: z.string().nullable().optional(),
-            notes: z.string().nullable().optional(),
-          }
-        : {
-            embodiment_cues: z.string().nullable().optional(),
-            practices: z.string().nullable().optional(),
-          };
+    const libraryFields: Record<
+      string,
+      z.ZodOptional<z.ZodNullable<z.ZodString>>
+    > = type === "pattern"
+      ? {
+          common_triggers: z.string().nullable().optional(),
+          protective_purpose: z.string().nullable().optional(),
+          notes: z.string().nullable().optional(),
+        }
+      : {
+          embodiment_cues: z.string().nullable().optional(),
+          practices: z.string().nullable().optional(),
+        };
     server.registerTool(
       `freedom_create_${prefix}`,
       {
@@ -437,12 +440,16 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_export_data",
     {
-      description:
-        "Export all local user records as JSON or a CSV directory bundle.",
+      description: hosted
+        ? "Return your records and attachment metadata inline as JSON or CSV. File contents are excluded."
+        : "Export all local user records as JSON or a CSV directory bundle.",
       inputSchema: { format: z.enum(["json", "csv"]) },
       annotations: read,
     },
-    (a) => run(() => service.exportData(a.format)),
+    (a) =>
+      run(() =>
+        hosted ? service.exportRecords(a.format) : service.exportData(a.format),
+      ),
   );
   server.registerTool(
     "freedom_delete_all_data",

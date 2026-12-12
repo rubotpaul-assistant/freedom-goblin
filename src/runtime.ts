@@ -5,7 +5,8 @@ import { FreedomService } from "./service.js";
 
 export function applicationDataDir(): string {
   return resolve(
-    process.env.FREEDOM_DATA_DIR ??
+    process.env.WORKSHOP_DATA_DIR ??
+      process.env.FREEDOM_DATA_DIR ??
       join(homedir(), ".local", "share", "freedom-goblin"),
   );
 }

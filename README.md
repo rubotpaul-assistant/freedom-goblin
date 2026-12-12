@@ -31,6 +31,19 @@ npm run dev      # in another shell; UI on http://127.0.0.1:5173
 
 MCP uses stdio and the same service and SQLite database as HTTP. See [docs/mcp.md](docs/mcp.md) for every tool and examples.
 
+## Workshop deployment
+
+Deploy the root Dockerfile in the same Railway environment as `creekmasons-auth`.
+Mount a persistent volume at `/data` and run one replica. Set `CLERK_ISSUER`
+to the Creekmasons Clerk issuer and `WORKSHOP_SERVICE_KEY` to the product's
+matching private authorization credential. The gateway listens on Railway's
+`PORT`, checks the product grant for each MCP request, and opens a SQLite store
+in the verified account's directory. Hosted exports return record data and attachment metadata inline.
+
+Cloudflare routes the connector at
+`https://geoffe-gallinger.com/workshop/freedom-goblin/mcp` and its
+OAuth protected-resource metadata to the service. Railway probes `/healthz`.
+
 ## Quality and data control
 
 ```bash
