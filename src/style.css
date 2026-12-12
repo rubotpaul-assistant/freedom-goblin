@@ -1,5 +1,5 @@
 :root {
-  --teal: #087f78;
+  --teal: #087972;
   --teal-dark: #075f5b;
   --paper: #f7fbfa;
   --ink: #18302e;
@@ -50,7 +50,7 @@ button {
   border-radius: 0.6rem;
   padding: 0.65rem 1rem;
   background: var(--teal);
-  color: white;
+  color: var(--button-ink, white);
   font: inherit;
   cursor: pointer;
 }
@@ -61,7 +61,7 @@ nav button {
 }
 nav button[aria-current="page"] {
   background: var(--teal);
-  color: white;
+  color: var(--button-ink, white);
 }
 main {
   min-height: 60dvh;
@@ -69,6 +69,9 @@ main {
 section {
   max-width: 52rem;
   padding: 1rem 0;
+}
+main {
+  overflow-wrap: anywhere;
 }
 article {
   border: 1px solid var(--line);
@@ -129,10 +132,12 @@ textarea {
   flex-wrap: wrap;
 }
 .danger {
+  color: white;
   background: var(--danger);
   border-color: var(--danger);
 }
 .error {
+  color: #601523;
   border-left: 0.3rem solid var(--danger);
   padding: 1rem;
   background: #fff0f1;
@@ -149,6 +154,7 @@ select:focus-visible {
 }
 @media (prefers-color-scheme: dark) {
   :root {
+    --button-ink: #102321;
     --paper: #102321;
     --ink: #e5f3f1;
     --muted: #b6cfcc;

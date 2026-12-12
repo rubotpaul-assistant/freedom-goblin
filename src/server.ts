@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
@@ -96,9 +97,14 @@ export function buildApp(service: FreedomService = createService()) {
   );
   app.post("/api/disturbances", async (request) => {
     const body = request.body as Record<string, unknown>;
-    return ok(
-      service.createDisturbance(body.data, String(body.idempotency_key)),
-    );
+    const key = body.idempotency_key ?? randomUUID();
+    if (typeof key !== "string" || key.length === 0 || key.length > 200)
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        "Use a retry key between 1 and 200 characters",
+        "idempotency_key",
+      );
+    return ok(service.createDisturbance(body.data, key));
   });
   app.get("/api/disturbances/:id", async (request) =>
     ok(service.getDisturbance((request.params as { id: string }).id)),

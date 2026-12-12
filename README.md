@@ -29,6 +29,12 @@ live. The local app relies on filesystem permissions to protect private
 writing. Full deletion clears the active journal. Manage exported files and
 external backups separately.
 
+## Try it with your assistant
+
+Add `https://geoffe-gallinger.com/workshop/freedom-goblin/mcp` as a remote MCP connector, then sign in through Creekmasons. Try it with a sample reflection. The Workshop keeps a separate journal for your account on Railway. Your local journal stays on your machine.
+
+Keep original files when attaching them to a Workshop entry. You can export attachment metadata and links, but the connector has no file-download tool. Local exports include copies of the files. [Hosted attachment policy](https://github.com/rubotpaul-assistant/freedom-goblin/issues/7)
+
 ## Origin
 
 The reflection practice draws on Scott Britton's Freedom Log and Re-Patterning

@@ -10,7 +10,7 @@ This checklist maps the product specification to observable verification. Result
 - [x] Attachments reject arbitrary host paths; deletion removes managed files and metadata.
 - [x] Disturbance creation replay is safe and changed payloads conflict.
 - [x] Export JSON/CSV contains records and relationships; full deletion works.
-- [x] UI supports capture, inbox, editor, reflection, libraries, history, safety help, and settings (`tests/browser.spec.ts`).
+- [x] UI supports capture, inbox, editor, reflection, libraries, history, safety help, and settings (`tests/e2e/app.spec.ts`).
 - [x] HTTP and MCP call the same service/database; browser-origin mutation protection is implemented.
 - [x] MCP discovery and representative calls pass through the official SDK stdio transport (`tests/mcp.test.ts`).
 - [x] Private text is absent from application logs, URLs, telemetry, and external requests.

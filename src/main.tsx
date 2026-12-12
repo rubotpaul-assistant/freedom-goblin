@@ -49,6 +49,11 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
   if (!body.ok) throw new Error(body.error?.message ?? "Request failed");
   return body.data;
 }
+function messageOf(reason: unknown) {
+  return reason instanceof Error
+    ? reason.message
+    : "The operation could not be completed.";
+}
 export function App() {
   const [tab, setTab] = useState<Tab>("inbox"),
     [items, setItems] = useState<Disturbance[]>([]),
@@ -64,6 +69,8 @@ export function App() {
   const saveQueue = useRef(Promise.resolve());
   const saveFailed = useRef(false);
   const startPending = useRef(false);
+  const captureAttempt = useRef<{ note: string; key: string } | null>(null);
+  const [capturing, setCapturing] = useState(false);
   const loadLibrary = async <T,>(
     path: string,
     setter: (items: T[]) => void,
@@ -107,24 +114,31 @@ export function App() {
       loadLibrary<Quality>("/qualities", setQualities),
     ]);
   useEffect(() => {
-    void refresh();
+    void refresh().catch((reason) => setError(messageOf(reason)));
   }, []);
   const capture = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (capturing) return;
+    setCapturing(true);
     setError("");
+    if (!captureAttempt.current || captureAttempt.current.note !== note)
+      captureAttempt.current = { note, key: crypto.randomUUID() };
     try {
       await api("/disturbances", {
         method: "POST",
         body: JSON.stringify({
           data: { raw_note: note },
-          idempotency_key: crypto.randomUUID(),
+          idempotency_key: captureAttempt.current.key,
         }),
       });
+      captureAttempt.current = null;
       setNote("");
       setTab("inbox");
       await refresh();
     } catch (x) {
       setError(x instanceof Error ? x.message : "Capture failed");
+    } finally {
+      setCapturing(false);
     }
   };
   const start = async (id: string) => {
@@ -149,42 +163,56 @@ export function App() {
       setStartingReflection(false);
     }
   };
-  const save = async (step: number, value: string) => {
-    const current = sessionRef.current;
-    if (!current) return;
-    const answers = [...current.answers];
-    answers[step - 1] = value;
-    const patch = { answers, current_step: Math.min(6, step + 1) };
-    sessionRef.current = { ...current, ...patch };
-    setSession(sessionRef.current);
-    saveFailed.current = false;
-    saveQueue.current = saveQueue.current
-      .catch(() => undefined)
-      .then(async () => {
-        const saved = await api<Session>(`/sessions/${current.id}`, {
+  const persist = (draft: Session) => {
+    sessionRef.current = draft;
+    setSession(draft);
+    const { answers, current_step } = draft;
+    saveQueue.current = saveQueue.current.then(async () => {
+      try {
+        await api(`/sessions/${draft.id}`, {
           method: "PATCH",
-          body: JSON.stringify(patch),
+          body: JSON.stringify({ answers, current_step }),
         });
         saveFailed.current = false;
-        const active = sessionRef.current;
-        if (active?.id === saved.id) {
-          const merged = {
-            ...saved,
-            answers: active.answers,
-            current_step: Math.max(saved.current_step, active.current_step),
-          };
-          sessionRef.current = merged;
-          setSession(merged);
-        }
-      })
-      .catch((reason: unknown) => {
+        setError("");
+      } catch (reason) {
         saveFailed.current = true;
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "Reflection save failed; correct the answer and try again",
-        );
+        setError(`Reflection edits have not been saved. ${messageOf(reason)}`);
+      }
+    });
+  };
+  const save = (step: number, value: string) => {
+    const current = sessionRef.current;
+    if (!current || (current.answers[step - 1] ?? "") === value) return;
+    const answers = [...current.answers];
+    answers[step - 1] = value || null;
+    persist({ ...current, answers, current_step: Math.min(6, step + 1) });
+  };
+  const navigate = async (destination: Tab) => {
+    if (tab === "reflection" && session) {
+      await saveQueue.current;
+      if (saveFailed.current) return;
+    }
+    setTab(destination);
+  };
+  const finish = async (action: "abandon" | "complete") => {
+    await saveQueue.current;
+    if (!session || saveFailed.current) return;
+    try {
+      await api(`/sessions/${session.id}/${action}`, {
+        method: "POST",
+        body: JSON.stringify({
+          confirmed: action === "complete",
+          idempotency_key: crypto.randomUUID(),
+        }),
       });
+      sessionRef.current = null;
+      setSession(null);
+      await refresh();
+      setTab(action === "complete" ? "history" : "inbox");
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
   };
   return (
     <>
@@ -211,7 +239,7 @@ export function App() {
           <button
             key={x}
             aria-current={tab === x ? "page" : undefined}
-            onClick={() => setTab(x)}
+            onClick={() => void navigate(x)}
           >
             {x}
           </button>
@@ -234,7 +262,7 @@ export function App() {
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
               />
-              <button>Save to inbox</button>
+              <button disabled={capturing}>Save to inbox</button>
             </form>
           </section>
         )}
@@ -351,7 +379,9 @@ export function App() {
                   type="button"
                   onClick={() => {
                     setFilters(emptyFilters);
-                    void loadUnfinished(emptyFilters);
+                    void loadUnfinished(emptyFilters).catch((reason) =>
+                      setError(messageOf(reason)),
+                    );
                   }}
                 >
                   Clear filters
@@ -376,17 +406,21 @@ export function App() {
                         const snoozed =
                           x.snoozed_until &&
                           new Date(x.snoozed_until) > new Date();
-                        await api(`/disturbances/${x.id}/snooze`, {
-                          method: "POST",
-                          body: JSON.stringify({
-                            snoozed_until: snoozed
-                              ? null
-                              : new Date(
-                                  Date.now() + 24 * 60 * 60 * 1000,
-                                ).toISOString(),
-                          }),
-                        });
-                        await loadUnfinished();
+                        try {
+                          await api(`/disturbances/${x.id}/snooze`, {
+                            method: "POST",
+                            body: JSON.stringify({
+                              snoozed_until: snoozed
+                                ? null
+                                : new Date(
+                                    Date.now() + 24 * 60 * 60 * 1000,
+                                  ).toISOString(),
+                            }),
+                          });
+                          await loadUnfinished();
+                        } catch (reason) {
+                          setError(messageOf(reason));
+                        }
                       }}
                     >
                       {x.snoozed_until && new Date(x.snoozed_until) > new Date()
@@ -456,46 +490,31 @@ export function App() {
                   </div>
                 ))}
                 <div className="actions">
-                  <button onClick={() => setTab("inbox")}>
+                  <button onClick={() => void navigate("inbox")}>
                     Pause and exit
                   </button>
-                  <button
-                    onClick={async () => {
-                      await saveQueue.current;
-                      if (saveFailed.current) return;
-                      setSession(
-                        await api(`/sessions/${session.id}/abandon`, {
-                          method: "POST",
-                          body: JSON.stringify({
-                            idempotency_key: crypto.randomUUID(),
-                          }),
-                        }),
-                      );
-                      setSession(null);
-                      sessionRef.current = null;
-                      await refresh();
-                      setTab("inbox");
-                    }}
-                  >
+                  {saveFailed.current && (
+                    <>
+                      <button onClick={() => persist(session)}>
+                        Retry save
+                      </button>
+                      <button
+                        onClick={() => {
+                          saveFailed.current = false;
+                          sessionRef.current = null;
+                          setSession(null);
+                          setError("");
+                          setTab("inbox");
+                        }}
+                      >
+                        Leave without saving edits
+                      </button>
+                    </>
+                  )}
+                  <button onClick={() => void finish("abandon")}>
                     Abandon
                   </button>
-                  <button
-                    onClick={async () => {
-                      await saveQueue.current;
-                      if (saveFailed.current) return;
-                      await api(`/sessions/${session.id}/complete`, {
-                        method: "POST",
-                        body: JSON.stringify({
-                          confirmed: true,
-                          idempotency_key: crypto.randomUUID(),
-                        }),
-                      });
-                      setSession(null);
-                      sessionRef.current = null;
-                      await refresh();
-                      setTab("history");
-                    }}
-                  >
+                  <button onClick={() => void finish("complete")}>
                     Complete reflection
                   </button>
                 </div>
@@ -546,12 +565,17 @@ export function App() {
         {tab === "history" && (
           <section>
             <h2>Session history</h2>
-            <History />
+            <History onError={setError} />
           </section>
         )}
         {tab === "settings" && (
           <Settings
+            onError={setError}
             onDeleted={() => {
+              captureAttempt.current = null;
+              setNote("");
+              setFilters(emptyFilters);
+              setError("");
               setItems([]);
               setPatterns([]);
               setQualities([]);
@@ -751,10 +775,12 @@ function Library({
                     name: editingName,
                     description: editingDescription || null,
                   }),
-                }).then(async () => {
-                  setEditingId(null);
-                  await onChanged();
-                });
+                })
+                  .then(async () => {
+                    setEditingId(null);
+                    await onChanged();
+                  })
+                  .catch((reason) => onError(messageOf(reason)));
               }}
             >
               <label>
@@ -802,7 +828,9 @@ function Library({
                       body: JSON.stringify({
                         status: x.status === "active" ? "archived" : "active",
                       }),
-                    }).then(onChanged)
+                    })
+                      .then(onChanged)
+                      .catch((reason) => onError(messageOf(reason)))
                   }
                 >
                   {x.status === "active" ? "Archive" : "Restore"}
@@ -812,7 +840,9 @@ function Library({
                   onClick={() =>
                     void api(`/${path}/${x.id}`, {
                       method: "DELETE",
-                    }).then(onChanged)
+                    })
+                      .then(onChanged)
+                      .catch((reason) => onError(messageOf(reason)))
                   }
                 >
                   Delete
@@ -825,7 +855,7 @@ function Library({
     </section>
   );
 }
-function History() {
+function History({ onError }: { onError: (message: string) => void }) {
   const [items, setItems] = useState<Session[]>([]);
   useEffect(() => {
     void (async () => {
@@ -840,8 +870,8 @@ function History() {
         cursor = page.next_cursor;
       } while (cursor);
       setItems(all);
-    })();
-  }, []);
+    })().catch((reason) => onError(messageOf(reason)));
+  }, [onError]);
   return items.length ? (
     <>
       {items.map((x) => (
@@ -869,7 +899,13 @@ function History() {
     <p>No reflection sessions yet.</p>
   );
 }
-function Settings({ onDeleted }: { onDeleted: () => void }) {
+function Settings({
+  onDeleted,
+  onError,
+}: {
+  onDeleted: () => void;
+  onError: (message: string) => void;
+}) {
   const [confirmation, setConfirmation] = useState(""),
     [message, setMessage] = useState("");
   return (
@@ -880,16 +916,28 @@ function Settings({ onDeleted }: { onDeleted: () => void }) {
         permissions. They are not application-level encrypted. Exports leave
         application control and must be deleted separately.
       </p>
-      <button
-        onClick={() =>
-          void api<{ path: string }>("/export", {
-            method: "POST",
-            body: JSON.stringify({ format: "json" }),
-          }).then((x) => setMessage(`Export created at ${x.path}`))
-        }
-      >
-        Export JSON
-      </button>
+      <div className="actions">
+        {(["json", "csv"] as const).map((format) => (
+          <button
+            key={format}
+            onClick={async () => {
+              setMessage("");
+              onError("");
+              try {
+                const result = await api<{ path: string }>("/export", {
+                  method: "POST",
+                  body: JSON.stringify({ format }),
+                });
+                setMessage(`Export created at ${result.path}`);
+              } catch (reason) {
+                onError(messageOf(reason));
+              }
+            }}
+          >
+            Export {format.toUpperCase()}
+          </button>
+        ))}
+      </div>
       <label>
         To permanently delete all application data, type DELETE_ALL_USER_DATA
         <input
@@ -899,14 +947,18 @@ function Settings({ onDeleted }: { onDeleted: () => void }) {
       </label>
       <button
         className="danger"
+        disabled={confirmation !== "DELETE_ALL_USER_DATA"}
         onClick={() =>
           void api("/delete-all", {
             method: "POST",
             body: JSON.stringify({ confirmation }),
-          }).then(() => {
-            onDeleted();
-            setMessage("All application-managed user data was deleted.");
           })
+            .then(() => {
+              onDeleted();
+              setConfirmation("");
+              setMessage("All application-managed user data was deleted.");
+            })
+            .catch((reason) => onError(messageOf(reason)))
         }
       >
         Delete all data

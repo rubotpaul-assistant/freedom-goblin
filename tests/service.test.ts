@@ -37,6 +37,38 @@ describe("FreedomService", () => {
       },
       key,
     ).record;
+  it("applies the same transitions for direct close and status updates", () => {
+    const item = capture();
+    service.transition(item.id, "archived");
+    expect(() => service.close(item.id)).toThrowError(DomainError);
+    service.transition(item.id, "inbox");
+    service.close(item.id);
+    service.transition(item.id, "archived");
+    expect(service.close(item.id)).toMatchObject({
+      status: "closed",
+      archived_from: null,
+    });
+  });
+
+  it("validates text fields on library edits as on creation", () => {
+    const pattern = service.createLibrary("pattern", { name: "Fixture" });
+    for (const patch of [
+      { name: 12 },
+      { name: "x".repeat(201) },
+      { notes: 42 },
+    ]) {
+      expect(() =>
+        service.updateLibrary("pattern", pattern.id, patch),
+      ).toThrowError(DomainError);
+    }
+    expect(
+      service.updateLibrary("pattern", pattern.id, {
+        name: "  Reframed  ",
+        notes: null,
+      }),
+    ).toMatchObject({ name: "Reframed", notes: null });
+  });
+
   it("restricts an existing data directory to the owner", async () => {
     db.close();
     chmodSync(dir, 0o755);

@@ -444,8 +444,12 @@ export class FreedomService {
     return this.getDisturbance(id);
   }
   close(id: string): Disturbance {
-    this.getDisturbance(id);
     this.db.transaction(() => {
+      const current = this.getDisturbance(id);
+      if (current.status !== "in_repatterning") {
+        this.transition(id, "closed");
+        return;
+      }
       this.db
         .prepare(
           "UPDATE sessions SET status='abandoned',updated_at=? WHERE disturbance_id=? AND status='draft'",
@@ -811,12 +815,22 @@ export class FreedomService {
         "VALIDATION_ERROR",
         "Update contains no fields or an unknown field",
       );
-    const next: Row = { ...current, ...input, updated_at: this.now() };
+    const { status, ...content } = input;
+    const parsed = libraryCreate.partial().safeParse(content);
     if (
-      !String(next.name).trim() ||
-      !["active", "archived"].includes(String(next.status))
+      !parsed.success ||
+      (status !== undefined && status !== "active" && status !== "archived")
     )
-      throw new DomainError("VALIDATION_ERROR", "Name and status are invalid");
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        "Check the library name, text fields and status",
+      );
+    const next: Row = {
+      ...current,
+      ...parsed.data,
+      status: status ?? current.status,
+      updated_at: this.now(),
+    };
     this.db.transaction(() => {
       this.db
         .prepare(

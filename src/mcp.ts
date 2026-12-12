@@ -397,8 +397,9 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_add_attachment",
     {
-      description:
-        "Attach an HTTP(S) link or an application-managed base64 file (maximum 5 MB). Provide exactly one kind.",
+      description: hosted
+        ? "Attach an HTTP(S) link or base64 file. The entire request must fit 256 KiB. Hosted exports include metadata only. Keep your original file because this connector cannot download its bytes."
+        : "Attach an HTTP(S) link or an application-managed base64 file (maximum 5 MB). Provide exactly one kind.",
       inputSchema: {
         disturbance_id: id,
         label: z.string().min(1),
