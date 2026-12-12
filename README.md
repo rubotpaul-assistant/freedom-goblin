@@ -35,6 +35,8 @@ The local MCP server uses stdio and shares the browser app’s SQLite database w
 
 In a remote MCP client, use `https://geoffe-gallinger.com/workshop/freedom-goblin/mcp` and authorize through Creekmasons. Use sample reflections when testing. The connector exposes 33 tools before scope filtering, with 10 read and 23 write operations. Your account grant determines the tools the client sees. The browser editor runs locally, and Workshop data stays in a separate account store on Railway. There is no automatic synchronization.
 
+For file attachments, keep the original file. The hosted connector can store or delete a file, and can export its metadata, but has no file-download tool. Link attachments preserve the URL. Local filesystem exports include copies of managed files. [Hosted attachment policy decision](https://github.com/rubotpaul-assistant/freedom-goblin/issues/7)
+
 ## Workshop deployment
 
 Deploy the root Dockerfile in the same Railway environment as `creekmasons-auth`.

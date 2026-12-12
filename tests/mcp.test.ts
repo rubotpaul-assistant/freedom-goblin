@@ -80,6 +80,10 @@ it("serves inline Workshop exports from each tester's persistent store", async (
   };
   const writer = await hostedClient("first");
   try {
+    const { tools } = await writer.listTools();
+    expect(
+      tools.find((t) => t.name === "freedom_add_attachment")?.description,
+    ).toContain("cannot download its bytes");
     const result = await writer.callTool({
       name: "freedom_create_disturbance",
       arguments: { title: "Fixture", idempotency_key: "one" },
