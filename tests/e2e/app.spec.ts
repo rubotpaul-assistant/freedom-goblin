@@ -98,3 +98,63 @@ test("creates, edits, archives, and deletes a library item", async ({
     page.getByRole("heading", { name: "Renamed pattern" }),
   ).not.toBeVisible();
 });
+
+test("preserves a mobile reflection across a failed save and retry", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "capture", exact: true }).click();
+  await page.getByLabel("What is present?").fill("A".repeat(80));
+  await page.getByRole("button", { name: "Save to inbox" }).click();
+  const start = page.getByRole("button", {
+    name: "Begin or resume reflection",
+  });
+  await expect(start).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    375,
+  );
+  await start.click();
+  const answer = page.getByLabel(/What happened, stated/);
+  await answer.focus();
+  await answer.blur();
+  await expect(page.getByText("Step 1 of 6.", { exact: false })).toBeVisible();
+  await page.route("**/api/sessions/*", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: false, error: { message: "Try again" } }),
+    }),
+  );
+  await answer.fill("Fixture reflection");
+  await page.getByRole("button", { name: "Pause and exit" }).click();
+  await expect(page.getByRole("alert")).toContainText("not been saved");
+  await expect(answer).toHaveValue("Fixture reflection");
+  await page.unroute("**/api/sessions/*");
+  await page.getByRole("button", { name: "Retry save" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "Pause and exit" }).click();
+  await page.reload();
+  await start.click();
+  await expect(answer).toHaveValue("Fixture reflection");
+});
+
+test("exports CSV and erases unsaved capture text after confirmed deletion", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "capture", exact: true }).click();
+  await page.getByLabel("What is present?").fill("Private unsaved sample");
+  await page.getByRole("button", { name: "settings", exact: true }).click();
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  await expect(page.getByRole("status")).toContainText("Export created at");
+  const erase = page.getByRole("button", { name: "Delete all data" });
+  await expect(erase).toBeDisabled();
+  await page
+    .getByLabel(/type DELETE_ALL_USER_DATA/)
+    .fill("DELETE_ALL_USER_DATA");
+  await erase.click();
+  await expect(page.getByRole("status")).toContainText("was deleted");
+  await page.getByRole("button", { name: "capture", exact: true }).click();
+  await expect(page.getByLabel("What is present?")).toHaveValue("");
+});

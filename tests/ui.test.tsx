@@ -378,6 +378,10 @@ it("scopes save failures to one reflection and displays editor validation errors
     "Answer is too long",
   );
   fireEvent.click(screen.getByRole("button", { name: "Pause and exit" }));
+  expect(screen.getByLabelText(/What happened, stated/)).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Leave without saving edits" }),
+  );
   fireEvent.click(
     screen.getAllByRole("button", { name: "Begin or resume reflection" })[1]!,
   );
@@ -543,4 +547,31 @@ it("prevents overlapping reflection starts from replacing the active draft", asy
   expect(
     await screen.findByText("Step 1 of 6. Every answer is optional."),
   ).toBeTruthy();
+});
+
+it("retries an unchanged capture with the original receipt after a lost response", async () => {
+  const fetch = vi.mocked(globalThis.fetch);
+  const original = fetch.getMockImplementation()!;
+  const keys: string[] = [];
+  let ids = 0;
+  vi.stubGlobal("crypto", { randomUUID: () => String(++ids) });
+  fetch.mockImplementation(async (input, init) => {
+    if (input === "/api/disturbances" && init?.method === "POST") {
+      keys.push(JSON.parse(String(init.body)).idempotency_key);
+      if (keys.length === 1) throw Error("Response lost");
+    }
+    return original(input, init);
+  });
+  render(<App />);
+  await screen.findByText("A UI moment");
+  fireEvent.click(screen.getByRole("button", { name: "capture" }));
+  fireEvent.change(screen.getByLabelText("What is present?"), {
+    target: { value: "Retry me" },
+  });
+  const submit = screen.getByRole("button", { name: "Save to inbox" });
+  fireEvent.click(submit);
+  await screen.findByRole("alert");
+  fireEvent.click(submit);
+  await screen.findByText("A UI moment");
+  expect(keys).toEqual(["1", "1"]);
 });

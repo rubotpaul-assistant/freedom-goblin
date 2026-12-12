@@ -1,6 +1,6 @@
 # MCP reference
 
-All tools return `{ok:true,data}` or `{ok:false,error:{code,message,field}}` as structured MCP content. IDs are UUIDs. Mutation tools marked with `idempotency_key` require a caller-generated retry key. List tools accept `limit` (50 default, 100 maximum) and `cursor`; disturbance order is `occurred_at,id`, sessions newest first, and libraries `name,id`. Timestamp ranges, when supplied, are inclusive start/exclusive end.
+Successful operations return `{ok:true,data}` as structured MCP content. Domain failures return `{ok:false,error:{code,message,field}}`. SDK input-schema errors return MCP error content. IDs are UUIDs. Mutation tools marked with `idempotency_key` require a caller-generated retry key. List tools accept `limit` (50 default, 100 maximum) and `cursor`; disturbance order is `occurred_at,id`, sessions newest first, and libraries `name,id`. Timestamp ranges, when supplied, are inclusive start/exclusive end.
 
 | Tool | Arguments and result |
 | --- | --- |
@@ -27,9 +27,9 @@ All tools return `{ok:true,data}` or `{ok:false,error:{code,message,field}}` as 
 | `freedom_abandon_repatterning` | session `id`, idempotency key; retains answers and returns disturbance to ready. |
 | `freedom_delete_repatterning` | session `id`; deletes it and repairs disturbance state per contract. |
 | `freedom_list_repatterning_sessions` | pagination, optional disturbance ID/status; returns history. |
-| `freedom_add_attachment` | disturbance ID, label, HTTP(S) URL; returns metadata. Arbitrary host paths are never accepted. |
+| `freedom_add_attachment` | Disturbance ID, label and either an HTTP(S) URL or `content_base64` with `filename` and `media_type`. Returns attachment metadata. The local file limit is 5 MB decoded. The Workshop limits the entire JSON request to 256 KiB, including base64 and tool arguments. |
 | `freedom_delete_attachment` | attachment `id`; deletes metadata and managed file, returning receipt. |
-| `freedom_export_data` | `format` is `json` or `csv`; returns local artifact path. |
+| `freedom_export_data` | `format` is `json` or `csv`; Local stdio returns a directory path containing records and managed attachments. Workshop returns records and attachment metadata inline. Hosted file bytes are not included. |
 | `freedom_delete_all_data` | exact `confirmation:"DELETE_ALL_USER_DATA"`; destructive, returns timestamped receipt. |
 
 Example call: `freedom_start_repatterning({disturbance_id:"…",idempotency_key:"start-2026-12-08-1"})`. Validation failures use `VALIDATION_ERROR`; bad transitions and changed idempotency payloads use `CONFLICT`; missing records use `NOT_FOUND`; absent links use `NO_MATCH`; rejected file access uses `UNAUTHORIZED`.

@@ -39,6 +39,30 @@ describe("application adapters", () => {
     if (previous !== undefined) process.env.FREEDOM_DATA_DIR = previous;
   });
 
+  it("keeps independent HTTP captures without retry keys separate", async () => {
+    const app = buildApp(service);
+    try {
+      for (const title of ["First", "Second"]) {
+        const response = await app.inject({
+          method: "POST",
+          url: "/api/disturbances",
+          payload: { data: { title } },
+        });
+        expect(response.statusCode).toBe(200);
+        expect(response.json().data.record.title).toBe(title);
+      }
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/disturbances",
+        payload: { data: { title: "Fixture" }, idempotency_key: 123 },
+      });
+      expect(response.statusCode).toBe(400);
+      expect(service.listDisturbances().items).toHaveLength(2);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("serves mutations, filters, lifecycle operations, and errors over HTTP", async () => {
     const app = buildApp(service);
     const request = (options: InjectOptions) => app.inject(options);
