@@ -36,6 +36,6 @@ Example call: `freedom_start_repatterning({disturbance_id:"…",idempotency_key:
 
 ## Workshop operation
 
-The remote connector has 10 read tools and 23 write tools before the gateway filters by the account's scopes. Use the root Dockerfile and mount a persistent Railway volume at `/data` with one replica. The gateway listens on `PORT` and serves `/healthz`. Configure the Creekmasons `CLERK_ISSUER` and the product's matching private `WORKSHOP_SERVICE_KEY`. Each call is authorized by the private Creekmasons service before a tool runs in the account's own data directory.
+The remote connector has 10 read tools and 23 write tools before the gateway filters by the account's scopes. Use the root Dockerfile and mount a persistent Railway volume at `/data` with one replica. The gateway listens on `PORT` and serves `/healthz`. Configure the Creekmasons `CLERK_ISSUER` and the product's matching private `WORKSHOP_SERVICE_KEY`. Set `CREEKMASONS_PRIVATE_ORIGIN` to the account service's HTTPS origin when that service runs outside this Railway environment; left unset, the gateway calls `creekmasons-auth` on the private network. Plain HTTP is accepted only for a `*.railway.internal` address, because the token and the service key travel on that connection. Each call is authorized by the private Creekmasons service before a tool runs in the account's own data directory.
 
 Cloudflare serves both the Workshop MCP endpoint and its OAuth protected-resource metadata at `/.well-known/oauth-protected-resource/workshop/freedom-goblin/mcp`.
