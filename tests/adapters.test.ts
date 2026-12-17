@@ -154,7 +154,7 @@ describe("application adapters", () => {
       url: `/api/sessions/${session.id}`,
       payload: {
         current_step: 2,
-        answers: ["plain", null, null, null, null, null],
+        answers: ["plain", null, null, null, null],
       },
     });
     expect(
@@ -389,7 +389,7 @@ describe("application adapters", () => {
       id: session.id,
       patch: {
         current_step: 2,
-        answers: ["plain", null, null, null, null, null],
+        answers: ["plain", null, null, null, null],
       },
     });
     await call("freedom_get_repatterning", { id: session.id });

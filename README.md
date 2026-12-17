@@ -39,3 +39,6 @@ Keep original files when attaching them to a Workshop entry. You can export atta
 
 The reflection practice draws on Scott Britton's Freedom Log and Re-Patterning
 work. [Read Britton's introduction to the Freedom Log](https://blog.scottbritton.me/p/the-freedom-log-the-simple-most-transformative).
+Each reflection walks through AWARE (Acknowledge, Welcome, Accept, Replace,
+Experience), adapted from the "Accept, Release and Replace" method in
+[Britton's article on releasing patterns](https://scottbritton.me/writing/how-to-release-and-transform-the-patterns-that-shape-your-reality/).

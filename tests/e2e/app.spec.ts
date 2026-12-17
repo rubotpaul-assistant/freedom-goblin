@@ -15,9 +15,9 @@ test("captures and resumes a reflection", async ({ page }) => {
   await page
     .getByRole("button", { name: "Begin or resume reflection" })
     .click();
-  await expect(page.getByText("Step 1 of 6")).toBeVisible();
-  await page.getByLabel(/What happened, stated/).fill("The plain facts");
-  await page.getByLabel(/What happened, stated/).blur();
+  await expect(page.getByText("Step 1 of 5")).toBeVisible();
+  await page.getByLabel(/Acknowledge/).fill("The plain facts");
+  await page.getByLabel(/Acknowledge/).blur();
   await page.getByRole("button", { name: "Pause and exit" }).click();
   await expect(
     page.getByRole("heading", { name: "Unfinished inbox" }),
@@ -32,8 +32,8 @@ test("shows completed answers in reflection history", async ({ page }) => {
   await page
     .getByRole("button", { name: "Begin or resume reflection" })
     .click();
-  await page.getByLabel(/What happened, stated/).fill("The saved plain facts");
-  await page.getByLabel(/What happened, stated/).blur();
+  await page.getByLabel(/Acknowledge/).fill("The saved plain facts");
+  await page.getByLabel(/Acknowledge/).blur();
   await page.getByRole("button", { name: "Complete reflection" }).click();
   await page.getByText("Read reflection").click();
   await expect(page.getByText("The saved plain facts")).toBeVisible();
@@ -115,10 +115,10 @@ test("preserves a mobile reflection across a failed save and retry", async ({
     375,
   );
   await start.click();
-  const answer = page.getByLabel(/What happened, stated/);
+  const answer = page.getByLabel(/Acknowledge/);
   await answer.focus();
   await answer.blur();
-  await expect(page.getByText("Step 1 of 6.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Step 1 of 5.", { exact: false })).toBeVisible();
   await page.route("**/api/sessions/*", (route) =>
     route.fulfill({
       status: 503,

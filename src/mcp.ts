@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { DomainError } from "./domain.js";
+import { describeSteps, reflectionSteps } from "./reflection.js";
 import { createService } from "./runtime.js";
 import type { FreedomService } from "./service.js";
 
@@ -48,6 +49,7 @@ export function createMcpServer(service: FreedomService = createService()) {
     destructiveHint: true,
     openWorldHint: false,
   };
+  const awareSteps = describeSteps(reflectionSteps.aware);
   server.registerTool(
     "freedom_create_disturbance",
     {
@@ -315,7 +317,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_start_repatterning",
     {
-      description: "Start or reuse the one draft reflection for a disturbance.",
+      description: `Start or reuse the one draft reflection for a disturbance. New reflections follow AWARE, five steps with one nullable answer each: ${awareSteps} The returned session lists its framework and steps.`,
       inputSchema: { disturbance_id: id, idempotency_key: key },
       annotations: write,
     },
@@ -324,7 +326,8 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_update_repatterning",
     {
-      description: "Save nullable answers and current step on a draft.",
+      description:
+        "Save nullable answers, current step, or desired action on a draft. answers holds one entry per step in the session's steps list (five for AWARE, six for legacy_six reflections saved earlier); current_step runs from 1 to that count.",
       inputSchema: { id, patch: z.record(z.string(), z.unknown()) },
       annotations: write,
     },
@@ -333,7 +336,8 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_get_repatterning",
     {
-      description: "Retrieve a reflection for exact resumption.",
+      description:
+        "Retrieve a reflection for exact resumption, with its framework and the prompt for each step.",
       inputSchema: { id },
       annotations: read,
     },

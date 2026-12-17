@@ -20,8 +20,8 @@ Successful operations return `{ok:true,data}` as structured MCP content. Domain 
 | `freedom_link_pattern` | disturbance ID, pattern ID, optional note; upserts explicit unique link. |
 | `freedom_unlink_pattern` | disturbance ID, pattern ID; `NO_MATCH` if absent. |
 | `freedom_link_quality` / `freedom_unlink_quality` | quality ID and exactly one session ID or pattern ID, optional note for link. |
-| `freedom_start_repatterning` | disturbance ID, idempotency key; creates/reuses one draft and returns it. |
-| `freedom_update_repatterning` | session `id`, partial patch with step 1–6, six nullable answers, or desired action. |
+| `freedom_start_repatterning` | disturbance ID, idempotency key; creates/reuses one draft and returns it with its `framework` and `steps`. New drafts follow AWARE (five steps). |
+| `freedom_update_repatterning` | session `id`, partial patch with `current_step`, `answers` (one nullable entry per step: five for `aware`, six for `legacy_six`), or desired action. |
 | `freedom_get_repatterning` | session `id`; returns exact saved draft/history. |
 | `freedom_complete_repatterning` | session `id`, `confirmed:true`, idempotency key; completes and integrates atomically. |
 | `freedom_abandon_repatterning` | session `id`, idempotency key; retains answers and returns disturbance to ready. |

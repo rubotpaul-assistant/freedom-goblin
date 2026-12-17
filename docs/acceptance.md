@@ -4,7 +4,7 @@ This checklist maps the product specification to observable verification. Result
 
 - [x] Rapid note-only capture persists after restart and validates timestamp/intensity (`tests/service.test.ts`).
 - [x] Unfinished queue filters, ordering, and snooze expiry match the contract (`tests/service.test.ts`).
-- [x] Reflection start reuses one draft; the database unique index enforces one draft per disturbance; six nullable answers save/resume exactly.
+- [x] Reflection start reuses one draft; the database unique index enforces one draft per disturbance; one nullable answer per step saves/resumes exactly (five AWARE steps for new reflections, six questions for reflections saved before AWARE).
 - [x] Complete, abandon, close, archive, restore, and deletion transitions are transactional (`tests/service.test.ts`).
 - [x] Pattern and quality CRUD, revisions, explicit links, and unlinking work without inference.
 - [x] Attachments reject arbitrary host paths; deletion removes managed files and metadata.
