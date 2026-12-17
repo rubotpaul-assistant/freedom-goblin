@@ -28,5 +28,21 @@ export function openDatabase(filename: string): Sqlite {
     CREATE TABLE IF NOT EXISTS idempotency(operation TEXT NOT NULL,key TEXT NOT NULL,payload_hash TEXT NOT NULL,entity_type TEXT NOT NULL,entity_id TEXT NOT NULL,deleted INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,PRIMARY KEY(operation,key));
     INSERT OR IGNORE INTO migrations(version) VALUES(1);
   `);
+  addReflectionFramework(db);
   return db;
+}
+
+/**
+ * Migration 2: record which reflection framework each session follows.
+ *
+ * Sessions saved before AWARE keep the six earlier questions, so the column
+ * defaults to `legacy_six`; new sessions write `aware` explicitly.
+ */
+function addReflectionFramework(db: Sqlite): void {
+  const columns = db.pragma("table_info(sessions)") as Array<{ name: string }>;
+  if (!columns.some((column) => column.name === "framework"))
+    db.exec(
+      "ALTER TABLE sessions ADD COLUMN framework TEXT NOT NULL DEFAULT 'legacy_six'",
+    );
+  db.exec("INSERT OR IGNORE INTO migrations(version) VALUES(2)");
 }

@@ -35,8 +35,9 @@ const session = {
   id: "00000000-0000-4000-8000-000000000004",
   disturbance_id: disturbance.id,
   status: "draft",
+  framework: "aware",
   current_step: 1,
-  answers: [null, null, null, null, null, null],
+  answers: [null, null, null, null, null],
   started_at: "2026-12-08T20:00:00.000Z",
 };
 
@@ -61,7 +62,14 @@ beforeEach(() => {
             {
               ...session,
               status: "completed",
-              answers: ["Plain facts", null, null, null, null, null],
+              answers: ["Plain facts", null, null, null, null],
+            },
+            {
+              ...session,
+              id: "00000000-0000-4000-8000-000000000007",
+              status: "completed",
+              framework: "legacy_six",
+              answers: ["Older facts", null, null, null, null, null],
             },
           ],
           next_cursor: null,
@@ -70,7 +78,7 @@ beforeEach(() => {
       else if (path.startsWith("/sessions/"))
         data = {
           ...session,
-          answers: ["Plain facts", null, null, null, null, null],
+          answers: ["Plain facts", null, null, null, null],
           current_step: 2,
         };
       else if (path === "/export") data = { path: "/tmp/freedom-export.json" };
@@ -173,16 +181,19 @@ it("drives the browser application across capture, inbox, reflection, libraries,
     screen.getByRole("button", { name: "Begin or resume reflection" }),
   );
   expect(
-    await screen.findByText("Step 1 of 6. Every answer is optional."),
+    await screen.findByText("Step 1 of 5. Every answer is optional."),
   ).toBeTruthy();
-  fireEvent.change(screen.getByLabelText(/What happened, stated/), {
+  fireEvent.change(screen.getByLabelText(/Acknowledge/), {
     target: { value: "Plain facts" },
   });
-  fireEvent.blur(screen.getByLabelText(/What happened, stated/));
+  fireEvent.blur(screen.getByLabelText(/Acknowledge/));
   fireEvent.click(screen.getByRole("button", { name: "Complete reflection" }));
   expect(
     await screen.findByRole("heading", { name: "Session history" }),
   ).toBeTruthy();
+  expect(await screen.findByText(/Name it, and the emotion/)).toBeTruthy();
+  expect(screen.getByText(/stated as plainly as possible/)).toBeTruthy();
+  expect(screen.getByText("Older facts")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "patterns" }));
   expect(await screen.findByText("Protection")).toBeTruthy();
@@ -263,8 +274,8 @@ it("allows completion after a newer queued answer save recovers from an earlier 
   fireEvent.click(
     screen.getByRole("button", { name: "Begin or resume reflection" }),
   );
-  const first = await screen.findByLabelText(/What happened, stated/);
-  const second = screen.getByLabelText(/What was disturbed, triggered/);
+  const first = await screen.findByLabelText(/Acknowledge/);
+  const second = screen.getByLabelText(/Welcome/);
   fireEvent.change(first, { target: { value: "first" } });
   fireEvent.blur(first);
   fireEvent.change(second, { target: { value: "second" } });
@@ -371,21 +382,21 @@ it("scopes save failures to one reflection and displays editor validation errors
   fireEvent.click(
     screen.getAllByRole("button", { name: "Begin or resume reflection" })[0]!,
   );
-  const answer = await screen.findByLabelText(/What happened, stated/);
+  const answer = await screen.findByLabelText(/Acknowledge/);
   fireEvent.change(answer, { target: { value: "too much" } });
   fireEvent.blur(answer);
   expect((await screen.findByRole("alert")).textContent).toContain(
     "Answer is too long",
   );
   fireEvent.click(screen.getByRole("button", { name: "Pause and exit" }));
-  expect(screen.getByLabelText(/What happened, stated/)).toBeTruthy();
+  expect(screen.getByLabelText(/Acknowledge/)).toBeTruthy();
   fireEvent.click(
     screen.getByRole("button", { name: "Leave without saving edits" }),
   );
   fireEvent.click(
     screen.getAllByRole("button", { name: "Begin or resume reflection" })[1]!,
   );
-  await screen.findByText("Step 1 of 6. Every answer is optional.");
+  await screen.findByText("Step 1 of 5. Every answer is optional.");
   fireEvent.click(screen.getByRole("button", { name: "Complete reflection" }));
   await waitFor(() => expect(completed).toBe(true));
 });
@@ -468,7 +479,7 @@ it("covers pagination, snoozed restoration, abandonment, empty values, and visib
     screen.getAllByRole("button", { name: "Begin or resume reflection" })[0]!,
   );
   expect(
-    await screen.findByText("Step 1 of 6. Every answer is optional."),
+    await screen.findByText("Step 1 of 5. Every answer is optional."),
   ).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Abandon" }));
   expect(
@@ -545,7 +556,7 @@ it("prevents overlapping reflection starts from replacing the active draft", asy
     json: async () => ({ ok: true, data: session }),
   } as Response);
   expect(
-    await screen.findByText("Step 1 of 6. Every answer is optional."),
+    await screen.findByText("Step 1 of 5. Every answer is optional."),
   ).toBeTruthy();
 });
 

@@ -134,7 +134,7 @@ describe("FreedomService", () => {
     const item = capture();
     const draft = service.startSession(item.id);
     expect(service.startSession(item.id).id).toBe(draft.id);
-    const answers = ["plain", null, "fear", null, null, null];
+    const answers = ["plain", null, "fear", null, null];
     service.updateSession(draft.id, { current_step: 3, answers });
     db.close();
     db = openDatabase(join(dir, "app.sqlite"));
@@ -150,10 +150,79 @@ describe("FreedomService", () => {
     expect(service.transition(item.id, "archived").archived_from).toBe("ready");
     expect(service.transition(item.id, "ready").archived_from).toBeNull();
   });
+  it("starts new reflections on the five AWARE steps", () => {
+    const draft = service.startSession(capture().id);
+
+    expect(draft.framework).toBe("aware");
+    expect(draft.steps.map((step) => step.name)).toEqual([
+      "Acknowledge",
+      "Welcome",
+      "Accept",
+      "Replace",
+      "Experience",
+    ]);
+    expect(draft.answers).toEqual([null, null, null, null, null]);
+    expect(draft.current_step).toBe(1);
+  });
+  it("rejects answers and steps that do not fit the reflection", () => {
+    const draft = service.startSession(capture().id);
+    const sixAnswers = ["a", null, null, null, null, null];
+
+    const wrongLength = () =>
+      service.updateSession(draft.id, { answers: sixAnswers });
+    const pastLastStep = () =>
+      service.updateSession(draft.id, { current_step: 6 });
+
+    expect(wrongLength).toThrow(DomainError);
+    expect(wrongLength).toThrow("answers must hold 5 entries");
+    expect(pastLastStep).toThrow("current_step must be 1 to 5");
+    expect(
+      service.updateSession(draft.id, { current_step: 5 }).current_step,
+    ).toBe(5);
+  });
+  it("keeps reflections saved before AWARE on their six questions", () => {
+    const item = capture();
+    db.exec("ALTER TABLE sessions DROP COLUMN framework");
+    const answers = ["plain", null, null, null, null, "rest"];
+    const insert = db.prepare(
+      "INSERT INTO sessions(id,disturbance_id,started_at,completed_at,current_step,answers,desired_action,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+    );
+    insert.run(
+      "legacy-session",
+      item.id,
+      now.toISOString(),
+      null,
+      6,
+      JSON.stringify(answers),
+      null,
+      "draft",
+      now.toISOString(),
+      now.toISOString(),
+    );
+    db.close();
+
+    db = openDatabase(join(dir, "app.sqlite"));
+    service = new FreedomService(db, dir, () => now);
+    const legacy = service.getSession("legacy-session");
+    const updated = service.updateSession(legacy.id, {
+      answers: ["plainer", null, null, null, null, "rest"],
+    });
+
+    expect(legacy.framework).toBe("legacy_six");
+    expect(legacy.steps).toHaveLength(6);
+    expect(legacy.steps[0]?.prompt).toBe(
+      "What happened, stated as plainly as possible?",
+    );
+    expect(legacy.answers).toEqual(answers);
+    expect(updated.answers[0]).toBe("plainer");
+    expect(
+      db.prepare("SELECT version FROM migrations ORDER BY version").all(),
+    ).toEqual([{ version: 1 }, { version: 2 }]);
+  });
   it("preserves independently patched reflection fields", () => {
     const item = capture();
     const draft = service.startSession(item.id);
-    const answers = ["plain", null, "fear", null, null, null];
+    const answers = ["plain", null, "fear", null, null];
 
     service.updateSession(draft.id, { answers });
     const updated = service.updateSession(draft.id, {

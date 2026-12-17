@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  maxReflectionSteps,
+  type ReflectionFramework,
+  type ReflectionStep,
+} from "./reflection.js";
 
 export const disturbanceStatuses = [
   "inbox",
@@ -58,6 +63,8 @@ export interface Session {
   disturbance_id: string;
   started_at: string;
   completed_at: string | null;
+  framework: ReflectionFramework;
+  steps: readonly ReflectionStep[];
   current_step: number;
   answers: Array<string | null>;
   desired_action: string | null;
@@ -135,8 +142,12 @@ export const libraryCreate = z
   .strict();
 export const sessionPatch = z
   .object({
-    current_step: z.number().int().min(1).max(6).optional(),
-    answers: z.array(z.string().max(20_000).nullable()).length(6).optional(),
+    current_step: z.number().int().min(1).max(maxReflectionSteps).optional(),
+    answers: z
+      .array(z.string().max(20_000).nullable())
+      .min(1)
+      .max(maxReflectionSteps)
+      .optional(),
     desired_action: nullableText,
   })
   .strict();

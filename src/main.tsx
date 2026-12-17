@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Disturbance, Pattern, Quality, Session } from "./domain.js";
+import { stepsFor } from "./reflection.js";
 import "./style.css";
 type Tab =
   | "inbox"
@@ -29,14 +30,10 @@ const emptyFilters: InboxFilters = {
   patternId: "",
   includeSnoozed: false,
 };
-const questions = [
-  "What happened, stated as plainly as possible?",
-  "What was disturbed, triggered, resisted, or closed?",
-  "What did I believe, fear, demand, or protect in that moment?",
-  "Does this connect to an existing pattern, or is a new pattern emerging?",
-  "What openhearted quality would be available without denying what happened?",
-  "What would embody that quality now, if any action is wanted?",
-];
+function stepHeading(session: Session) {
+  const total = stepsFor(session.framework).length;
+  return `Step ${session.current_step} of ${total}. Every answer is optional.`;
+}
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
   const request: RequestInit = { ...options };
   if (options?.body) request.headers = { "content-type": "application/json" };
@@ -186,7 +183,8 @@ export function App() {
     if (!current || (current.answers[step - 1] ?? "") === value) return;
     const answers = [...current.answers];
     answers[step - 1] = value || null;
-    persist({ ...current, answers, current_step: Math.min(6, step + 1) });
+    const last = answers.length;
+    persist({ ...current, answers, current_step: Math.min(last, step + 1) });
   };
   const navigate = async (destination: Tab) => {
     if (tab === "reflection" && session) {
@@ -470,18 +468,16 @@ export function App() {
               <p>Select a disturbance from the inbox to begin.</p>
             ) : (
               <React.Fragment key={session.id}>
-                <p>
-                  Step {session.current_step} of 6. Every answer is optional.
-                </p>
-                {questions.map((q, i) => (
+                <p>{stepHeading(session)}</p>
+                {stepsFor(session.framework).map((step, i) => (
                   <div
                     className={
                       session.current_step === i + 1 ? "step active" : "step"
                     }
-                    key={q}
+                    key={step.name}
                   >
                     <label>
-                      {i + 1}. {q}
+                      {i + 1}. {step.name}: {step.prompt}
                       <textarea
                         defaultValue={session.answers[i] ?? ""}
                         onBlur={(e) => void save(i + 1, e.target.value)}
@@ -884,9 +880,9 @@ function History({ onError }: { onError: (message: string) => void }) {
           <details>
             <summary>Read reflection</summary>
             <ol>
-              {questions.map((question, index) => (
-                <li key={question}>
-                  <strong>{question}</strong>
+              {stepsFor(x.framework).map((step, index) => (
+                <li key={step.name}>
+                  <strong>{step.name}</strong> {step.prompt}
                   <p>{x.answers[index] || "No answer recorded."}</p>
                 </li>
               ))}

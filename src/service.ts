@@ -24,6 +24,11 @@ import {
   type Quality,
   type Session,
 } from "./domain.js";
+import {
+  currentFramework,
+  stepsFor,
+  type ReflectionFramework,
+} from "./reflection.js";
 
 type Row = Record<string, unknown>;
 type Clock = () => Date;
@@ -109,8 +114,11 @@ export class FreedomService {
     };
   }
   private session(row: Row): Session {
+    const framework = String(row.framework) as ReflectionFramework;
     return {
       ...(row as unknown as Session),
+      framework,
+      steps: stepsFor(framework),
       current_step: Number(row.current_step),
       answers: JSON.parse(String(row.answers)) as Array<string | null>,
     };
@@ -525,19 +533,23 @@ export class FreedomService {
         );
       const now = this.now(),
         id = randomUUID();
+      const blankAnswers = stepsFor(currentFramework).map(() => null);
       this.db
-        .prepare("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?,?,?)")
+        .prepare(
+          "INSERT INTO sessions(id,disturbance_id,started_at,completed_at,current_step,answers,desired_action,status,created_at,updated_at,framework) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        )
         .run(
           id,
           disturbanceId,
           now,
           null,
           1,
-          JSON.stringify([null, null, null, null, null, null]),
+          JSON.stringify(blankAnswers),
           null,
           "draft",
           now,
           now,
+          currentFramework,
         );
       this.db
         .prepare(
@@ -572,6 +584,7 @@ export class FreedomService {
           "CONFLICT",
           "Only a draft reflection can be edited",
         );
+      this.checkStepShape(current, parsed);
       const next = { ...current, ...parsed, updated_at: this.now() };
       this.db
         .prepare(
@@ -587,6 +600,27 @@ export class FreedomService {
       return this.getSession(id);
     });
     return update.immediate();
+  }
+  private checkStepShape(
+    current: Session,
+    patch: {
+      current_step?: number | undefined;
+      answers?: Array<string | null> | undefined;
+    },
+  ): void {
+    const count = current.steps.length;
+    if (patch.answers && patch.answers.length !== count)
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        `This reflection has ${count} steps, so answers must hold ${count} entries`,
+        "answers",
+      );
+    if (patch.current_step && patch.current_step > count)
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        `This reflection has ${count} steps, so current_step must be 1 to ${count}`,
+        "current_step",
+      );
   }
   finishSession(
     id: string,
