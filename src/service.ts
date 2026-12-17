@@ -603,7 +603,10 @@ export class FreedomService {
   }
   private checkStepShape(
     current: Session,
-    patch: { current_step?: number; answers?: Array<string | null> },
+    patch: {
+      current_step?: number | undefined;
+      answers?: Array<string | null> | undefined;
+    },
   ): void {
     const count = current.steps.length;
     if (patch.answers && patch.answers.length !== count)
