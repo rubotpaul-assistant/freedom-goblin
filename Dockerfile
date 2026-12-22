@@ -1,4 +1,4 @@
-FROM node:24-bookworm AS build
+FROM node:25-bookworm AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
@@ -6,7 +6,7 @@ COPY src ./src
 RUN ./node_modules/.bin/tsc --outDir lib --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --skipLibCheck --esModuleInterop src/mcp.ts \
     && npm prune --omit=dev --no-audit --no-fund
 
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 # ca-certificates: the gateway verifies the account service's certificate, and
 # this base image ships none.
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 util-linux && rm -rf /var/lib/apt/lists/*
