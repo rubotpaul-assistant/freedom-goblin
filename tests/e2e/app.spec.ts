@@ -39,6 +39,36 @@ test("shows completed answers in reflection history", async ({ page }) => {
   await expect(page.getByText("The saved plain facts")).toBeVisible();
 });
 
+test("meets the part behind a disturbance and finds it again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "capture", exact: true }).click();
+  await page.getByLabel("What is present?").fill("Missed the bus");
+  await page.getByRole("button", { name: "Save to inbox" }).click();
+  await page.getByRole("button", { name: "Meet the part behind this" }).click();
+  await expect(
+    page.getByText(/start with a trained therapist instead/),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "None of these is true, begin" })
+    .click();
+  await expect(page.getByText(/It isn't therapy/)).toBeVisible();
+  await expect(page.getByText("Step 1 of 8")).toBeVisible();
+  await page.getByLabel("Or someone new").fill("The Timekeeper");
+  await page.getByRole("button", { name: "Add this part" }).click();
+  await expect(page.getByLabel("A part you know")).toHaveValue(/.+/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    375,
+  );
+  await page.getByRole("button", { name: "Pause and exit" }).click();
+  await page.getByRole("button", { name: "parts", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "The Timekeeper" }),
+  ).toBeVisible();
+});
+
 test("shows user-authority safety copy", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "help" }).click();
