@@ -187,7 +187,7 @@ describe("parts", () => {
   it("adds parts to a journal saved before they existed", () => {
     const item = missedBus("a", "2026-12-01T10:00:00Z");
     db.exec(
-      "DROP TABLE disturbance_parts; DROP TABLE parts; DELETE FROM migrations WHERE version=3",
+      "DROP TABLE disturbance_parts; DROP TABLE parts; DELETE FROM migrations WHERE version>2",
     );
     db.close();
 

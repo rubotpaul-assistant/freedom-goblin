@@ -529,6 +529,22 @@ describe("application adapters", () => {
       patch: { name: "The Planner" },
     });
     await call("freedom_link_part", { ...ids, note: "tight jaw" });
+    expect(
+      (
+        await call("freedom_decline_part_names", {
+          part_id: part.id,
+          names: ["Clock"],
+        })
+      ).data.declined_names,
+    ).toEqual(["Clock"]);
+    expect(
+      (
+        await call("freedom_invite_part_name", {
+          part_id: part.id,
+          guesses: ["clock", "Night Watch"],
+        })
+      ).data.offers,
+    ).toEqual(["Night Watch"]);
 
     expect(await call("freedom_get_part", { id: part.id })).toMatchObject({
       ok: true,

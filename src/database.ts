@@ -30,7 +30,13 @@ export function openDatabase(filename: string): Sqlite {
   `);
   addReflectionFramework(db);
   addParts(db);
+  addDeclinedNames(db);
   return db;
+}
+
+function hasColumn(db: Sqlite, table: string, name: string): boolean {
+  const columns = db.pragma(`table_info(${table})`) as Array<{ name: string }>;
+  return columns.some((column) => column.name === name);
 }
 
 /**
@@ -40,8 +46,7 @@ export function openDatabase(filename: string): Sqlite {
  * defaults to `legacy_six`; new sessions write `aware` explicitly.
  */
 function addReflectionFramework(db: Sqlite): void {
-  const columns = db.pragma("table_info(sessions)") as Array<{ name: string }>;
-  if (!columns.some((column) => column.name === "framework"))
+  if (!hasColumn(db, "sessions", "framework"))
     db.exec(
       "ALTER TABLE sessions ADD COLUMN framework TEXT NOT NULL DEFAULT 'legacy_six'",
     );
@@ -55,4 +60,13 @@ function addParts(db: Sqlite): void {
     CREATE TABLE IF NOT EXISTS disturbance_parts(disturbance_id TEXT NOT NULL REFERENCES disturbances(id) ON DELETE CASCADE,part_id TEXT NOT NULL REFERENCES parts(id) ON DELETE CASCADE,note TEXT,created_at TEXT NOT NULL,PRIMARY KEY(disturbance_id,part_id));
     INSERT OR IGNORE INTO migrations(version) VALUES(3);
   `);
+}
+
+/** Migration 4: remember the name guesses a person has turned down. */
+function addDeclinedNames(db: Sqlite): void {
+  if (!hasColumn(db, "parts", "declined_names"))
+    db.exec(
+      "ALTER TABLE parts ADD COLUMN declined_names TEXT NOT NULL DEFAULT '[]'",
+    );
+  db.exec("INSERT OR IGNORE INTO migrations(version) VALUES(4)");
 }

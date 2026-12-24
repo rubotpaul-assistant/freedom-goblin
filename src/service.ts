@@ -24,7 +24,7 @@ import {
   type Quality,
   type Session,
 } from "./domain.js";
-import { PartLibrary } from "./parts.js";
+import { PartLibrary, partFromRow } from "./parts.js";
 import {
   currentFramework,
   stepsFor,
@@ -1153,7 +1153,7 @@ export class FreedomService {
       disturbances: snapshot.disturbances.map((row) => this.disturbance(row)),
       patterns: snapshot.patterns,
       qualities: snapshot.qualities,
-      parts: snapshot.parts,
+      parts: snapshot.parts.map(partFromRow),
       sessions: snapshot.sessions.map((row) => this.session(row)),
       attachments: snapshot.attachments,
       relationships: {

@@ -4,14 +4,24 @@ import {
   DomainError,
   parseInput,
   partCreate,
+  partNames,
   partPatch,
   type Page,
   type Part,
   type PartWithTrailheads,
   type Trailhead,
 } from "./domain.js";
+import { inviteName, sameName, type NameInvitation } from "./naming.js";
 
 type Row = Record<string, unknown>;
+
+/** Turn a stored row into a part. */
+export function partFromRow(row: Row): Part {
+  return {
+    ...(row as unknown as Part),
+    declined_names: JSON.parse(String(row.declined_names)) as string[],
+  };
+}
 
 /** What the library needs from the journal it belongs to. */
 export interface PartJournal {
@@ -106,9 +116,9 @@ export class PartLibrary {
       .prepare(
         `SELECT * FROM parts ${includeArchived ? "" : "WHERE status='active'"} ORDER BY name IS NULL,name,id LIMIT ? OFFSET ?`,
       )
-      .all(bounded + 1, offset) as Part[];
+      .all(bounded + 1, offset) as Row[];
     return {
-      items: rows.slice(0, bounded),
+      items: rows.slice(0, bounded).map(partFromRow),
       next_cursor:
         rows.length > bounded
           ? Buffer.from(String(offset + bounded)).toString("base64url")
@@ -131,6 +141,7 @@ export class PartLibrary {
           `UPDATE parts SET ${fields.map((field) => `${field}=?`).join(",")},updated_at=? WHERE id=?`,
         )
         .run(...fields.map((field) => next[field]), next.updated_at, id);
+      if (patch.name) this.forgetDeclined(id, patch.name);
       this.journal.revise("part", id, fields, current, next);
     })();
     return this.get(id);
@@ -175,11 +186,53 @@ export class PartLibrary {
       throw new DomainError("NO_MATCH", "That trailhead link does not exist");
   }
 
+  /** The words to invite a name for a part. Saves nothing. */
+  inviteName(id: string, guesses?: string[]): NameInvitation {
+    const part = this.find(id);
+    const others = this.db
+      .prepare(
+        "SELECT * FROM parts WHERE id<>? AND status='active' ORDER BY name,id",
+      )
+      .all(id) as Row[];
+    return inviteName(part, others.map(partFromRow), guesses);
+  }
+
+  /** Remember name guesses the person turned down. */
+  declineNames(id: string, input: unknown): PartWithTrailheads {
+    const names = parseInput(partNames, input);
+    this.db.transaction(() => {
+      const kept = new Map(
+        [...this.find(id).declined_names, ...names].map((name) => [
+          sameName(name),
+          name,
+        ]),
+      );
+      this.saveDeclined(id, [...kept.values()]);
+    })();
+    return this.get(id);
+  }
+
+  /** A name the person has now chosen is no longer a declined one. */
+  private forgetDeclined(id: string, chosen: string): void {
+    this.saveDeclined(
+      id,
+      this.find(id).declined_names.filter(
+        (name) => sameName(name) !== sameName(chosen),
+      ),
+    );
+  }
+
+  private saveDeclined(id: string, names: string[]): void {
+    this.db
+      .prepare("UPDATE parts SET declined_names=?,updated_at=? WHERE id=?")
+      .run(JSON.stringify(names), this.journal.now(), id);
+  }
+
   private find(id: string): Part {
     const row = this.db.prepare("SELECT * FROM parts WHERE id=?").get(id) as
-      Part | undefined;
+      Row | undefined;
     if (!row) throw new DomainError("NOT_FOUND", "Part not found");
-    return row;
+    return partFromRow(row);
   }
 
   private trailheads(id: string): Trailhead[] {

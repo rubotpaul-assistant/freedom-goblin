@@ -21,6 +21,8 @@ Successful operations return `{ok:true,data}` as structured MCP content. Domain 
 | `freedom_get_part` | `id`; returns the part and up to 20 trailheads, newest first. |
 | `freedom_list_parts` | pagination, `include_archived=false`; returns name-ordered page, unnamed parts last. |
 | `freedom_update_part` | `id`, partial `patch`, including active/archived status; returns the part. |
+| `freedom_invite_part_name` | `part_id`, up to three `guesses` written from the person's words; returns `say_first`, `say_if_nothing_comes`, the `offers` that may be made, what was `left_out` and why, and `known_parts`. Saves nothing. |
+| `freedom_decline_part_names` | `part_id`, `names`; remembers guesses the person turned down. Choosing one later takes it off the list. |
 | `freedom_delete_part` | `id`; removes the part, its revisions and its trailhead links. Disturbances stay. |
 | `freedom_link_part` / `freedom_unlink_part` | disturbance ID, part ID, optional note for link; marks or unmarks a trailhead. |
 | `freedom_link_pattern` | disturbance ID, pattern ID, optional note; upserts explicit unique link. |
@@ -42,6 +44,6 @@ Example call: `freedom_start_repatterning({disturbance_id:"…",idempotency_key:
 
 ## Workshop operation
 
-The remote connector has 12 read tools and 28 write tools before the gateway filters by the account's scopes. Use the root Dockerfile and mount a persistent Railway volume at `/data` with one replica. The gateway listens on `PORT` and serves `/healthz`. Configure the Creekmasons `CLERK_ISSUER` and the product's matching private `WORKSHOP_SERVICE_KEY`. Set `CREEKMASONS_PRIVATE_ORIGIN` to the account service's HTTPS origin when that service runs outside this Railway environment; left unset, the gateway calls `creekmasons-auth` on the private network. Plain HTTP is accepted only for a `*.railway.internal` address, because the token and the service key travel on that connection. Each call is authorized by the private Creekmasons service before a tool runs in the account's own data directory.
+The remote connector has 13 read tools and 29 write tools before the gateway filters by the account's scopes. Use the root Dockerfile and mount a persistent Railway volume at `/data` with one replica. The gateway listens on `PORT` and serves `/healthz`. Configure the Creekmasons `CLERK_ISSUER` and the product's matching private `WORKSHOP_SERVICE_KEY`. Set `CREEKMASONS_PRIVATE_ORIGIN` to the account service's HTTPS origin when that service runs outside this Railway environment; left unset, the gateway calls `creekmasons-auth` on the private network. Plain HTTP is accepted only for a `*.railway.internal` address, because the token and the service key travel on that connection. Each call is authorized by the private Creekmasons service before a tool runs in the account's own data directory.
 
 Cloudflare serves both the Workshop MCP endpoint and its OAuth protected-resource metadata at `/.well-known/oauth-protected-resource/workshop/freedom-goblin/mcp`.
