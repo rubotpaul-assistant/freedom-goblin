@@ -24,6 +24,7 @@ import {
   type Quality,
   type Session,
 } from "./domain.js";
+import { PartLibrary } from "./parts.js";
 import {
   currentFramework,
   stepsFor,
@@ -49,9 +50,15 @@ const textFields = [
   "resistance",
   "desired_outcome",
   "people_context",
+  "body_location",
+  "looks_like",
+  "job",
+  "fears",
+  "wants_known",
 ] as const;
 
 export class FreedomService {
+  readonly parts: PartLibrary;
   constructor(
     private readonly db: Sqlite,
     private readonly dataDir: string,
@@ -59,6 +66,14 @@ export class FreedomService {
   ) {
     mkdirSync(join(dataDir, "attachments"), { recursive: true, mode: 0o700 });
     mkdirSync(join(dataDir, "exports"), { recursive: true, mode: 0o700 });
+    this.parts = new PartLibrary(db, {
+      now: () => this.now(),
+      replay: (operation, key, payload) =>
+        this.getReplay(operation, key, payload)?.entityId ?? null,
+      receipt: (...args) => this.receipt(...args),
+      revise: (...args) => this.revise(...args),
+      requireDisturbance: (id) => void this.getDisturbance(id),
+    });
   }
   private now(): string {
     return this.clock().toISOString();
@@ -354,6 +369,7 @@ export class FreedomService {
       start?: string;
       end?: string;
       pattern_id?: string;
+      part_id?: string;
     } = {},
   ): Page<Disturbance> {
     const limit = Math.min(options.limit ?? 50, 100);
@@ -419,6 +435,12 @@ export class FreedomService {
         "EXISTS (SELECT 1 FROM disturbance_patterns dp WHERE dp.disturbance_id=disturbances.id AND dp.pattern_id=?)",
       );
       values.push(options.pattern_id);
+    }
+    if (options.part_id) {
+      where.push(
+        "EXISTS (SELECT 1 FROM disturbance_parts t WHERE t.disturbance_id=disturbances.id AND t.part_id=?)",
+      );
+      values.push(options.part_id);
     }
     const rows = this.db
       .prepare(
@@ -1117,6 +1139,12 @@ export class FreedomService {
       pattern_qualities: this.db
         .prepare("SELECT * FROM pattern_qualities")
         .all() as Row[],
+      parts: this.db
+        .prepare("SELECT * FROM parts ORDER BY name,id")
+        .all() as Row[],
+      disturbance_parts: this.db
+        .prepare("SELECT * FROM disturbance_parts")
+        .all() as Row[],
     }))();
   }
   private jsonExport(snapshot: ReturnType<FreedomService["exportSnapshot"]>) {
@@ -1125,12 +1153,14 @@ export class FreedomService {
       disturbances: snapshot.disturbances.map((row) => this.disturbance(row)),
       patterns: snapshot.patterns,
       qualities: snapshot.qualities,
+      parts: snapshot.parts,
       sessions: snapshot.sessions.map((row) => this.session(row)),
       attachments: snapshot.attachments,
       relationships: {
         disturbance_patterns: snapshot.disturbance_patterns,
         session_qualities: snapshot.session_qualities,
         pattern_qualities: snapshot.pattern_qualities,
+        disturbance_parts: snapshot.disturbance_parts,
       },
     };
   }
@@ -1207,6 +1237,7 @@ export class FreedomService {
     this.db.transaction(() => {
       for (const table of [
         "disturbance_patterns",
+        "disturbance_parts",
         "session_qualities",
         "pattern_qualities",
         "attachments",
@@ -1215,6 +1246,7 @@ export class FreedomService {
         "disturbances",
         "patterns",
         "qualities",
+        "parts",
         "idempotency",
       ])
         this.db.exec(`DELETE FROM ${table}`);

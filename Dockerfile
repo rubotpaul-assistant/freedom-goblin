@@ -17,5 +17,5 @@ COPY package.json gateway.py ./
 ENV PORT=8080 \
     WORKSHOP_PRODUCT=freedom \
     WORKSHOP_COMMAND="node /app/lib/mcp.js" \
-    WORKSHOP_READ_TOOLS="freedom_get_disturbance,freedom_list_disturbances,freedom_list_unfinished,freedom_get_pattern,freedom_get_quality,freedom_list_patterns,freedom_list_qualities,freedom_get_repatterning,freedom_list_repatterning_sessions,freedom_export_data"
+    WORKSHOP_READ_TOOLS="freedom_get_disturbance,freedom_list_disturbances,freedom_list_unfinished,freedom_get_pattern,freedom_get_quality,freedom_list_patterns,freedom_list_qualities,freedom_get_part,freedom_list_parts,freedom_get_repatterning,freedom_list_repatterning_sessions,freedom_export_data"
 CMD ["sh", "-ec", "install -d -m 0700 -o node -g node /data; exec setpriv --reuid=node --regid=node --clear-groups python3 -I /app/gateway.py"]

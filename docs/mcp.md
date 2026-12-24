@@ -8,7 +8,7 @@ Successful operations return `{ok:true,data}` as structured MCP content. Domain 
 | `freedom_get_disturbance` | `id`; returns saved record or `NOT_FOUND`. |
 | `freedom_update_disturbance` | `id`, partial `patch`; status invokes lifecycle rules. Returns saved record. |
 | `freedom_delete_disturbance` | `id`; destructive cascade, returns `{id,deleted:true}`. |
-| `freedom_list_disturbances` | pagination plus optional statuses, intensity, tag; returns page. |
+| `freedom_list_disturbances` | pagination plus optional statuses, intensity, tag, `pattern_id`, `part_id`; returns page. |
 | `freedom_list_unfinished` | pagination, `include_snoozed=false`; returns inbox/ready/in-progress page. |
 | `freedom_snooze_disturbance` | `id`, future offset timestamp or null; returns saved disturbance. |
 | `freedom_close_disturbance` | `id`; abandons draft and closes, returning saved disturbance. |
@@ -17,6 +17,12 @@ Successful operations return `{ok:true,data}` as structured MCP content. Domain 
 | `freedom_update_pattern` / `freedom_update_quality` | `id`, partial `patch`, including active/archived status; returns saved record. |
 | `freedom_delete_pattern` / `freedom_delete_quality` | `id`; removes definition, revisions, and links, returning deletion receipt. |
 | `freedom_list_patterns` / `freedom_list_qualities` | pagination, `include_archived=false`; returns name-ordered page. |
+| `freedom_create_part` | `idempotency_key` and at least one of name, role (`protector`, `manager`, `firefighter`, `exile`), description, `body_location`, `looks_like`, `job`, `fears`, `wants_known`, `notes`. A part can be saved without a name. Returns the part with its trailheads. |
+| `freedom_get_part` | `id`; returns the part and up to 20 trailheads, newest first. |
+| `freedom_list_parts` | pagination, `include_archived=false`; returns name-ordered page, unnamed parts last. |
+| `freedom_update_part` | `id`, partial `patch`, including active/archived status; returns the part. |
+| `freedom_delete_part` | `id`; removes the part, its revisions and its trailhead links. Disturbances stay. |
+| `freedom_link_part` / `freedom_unlink_part` | disturbance ID, part ID, optional note for link; marks or unmarks a trailhead. |
 | `freedom_link_pattern` | disturbance ID, pattern ID, optional note; upserts explicit unique link. |
 | `freedom_unlink_pattern` | disturbance ID, pattern ID; `NO_MATCH` if absent. |
 | `freedom_link_quality` / `freedom_unlink_quality` | quality ID and exactly one session ID or pattern ID, optional note for link. |
@@ -36,6 +42,6 @@ Example call: `freedom_start_repatterning({disturbance_id:"…",idempotency_key:
 
 ## Workshop operation
 
-The remote connector has 10 read tools and 23 write tools before the gateway filters by the account's scopes. Use the root Dockerfile and mount a persistent Railway volume at `/data` with one replica. The gateway listens on `PORT` and serves `/healthz`. Configure the Creekmasons `CLERK_ISSUER` and the product's matching private `WORKSHOP_SERVICE_KEY`. Set `CREEKMASONS_PRIVATE_ORIGIN` to the account service's HTTPS origin when that service runs outside this Railway environment; left unset, the gateway calls `creekmasons-auth` on the private network. Plain HTTP is accepted only for a `*.railway.internal` address, because the token and the service key travel on that connection. Each call is authorized by the private Creekmasons service before a tool runs in the account's own data directory.
+The remote connector has 12 read tools and 28 write tools before the gateway filters by the account's scopes. Use the root Dockerfile and mount a persistent Railway volume at `/data` with one replica. The gateway listens on `PORT` and serves `/healthz`. Configure the Creekmasons `CLERK_ISSUER` and the product's matching private `WORKSHOP_SERVICE_KEY`. Set `CREEKMASONS_PRIVATE_ORIGIN` to the account service's HTTPS origin when that service runs outside this Railway environment; left unset, the gateway calls `creekmasons-auth` on the private network. Plain HTTP is accepted only for a `*.railway.internal` address, because the token and the service key travel on that connection. Each call is authorized by the private Creekmasons service before a tool runs in the account's own data directory.
 
 Cloudflare serves both the Workshop MCP endpoint and its OAuth protected-resource metadata at `/.well-known/oauth-protected-resource/workshop/freedom-goblin/mcp`.

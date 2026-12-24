@@ -3,7 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
-import { DomainError } from "./domain.js";
+import { DomainError, partRoles } from "./domain.js";
 import { identity, instructions } from "./identity.js";
 import { describeSteps, reflectionSteps } from "./reflection.js";
 import { createService } from "./runtime.js";
@@ -121,6 +121,7 @@ export function createMcpServer(service: FreedomService = createService()) {
         start: z.string().optional(),
         end: z.string().optional(),
         pattern_id: id.optional(),
+        part_id: id.optional(),
       },
       annotations: read,
     },
@@ -292,6 +293,102 @@ export function createMcpServer(service: FreedomService = createService()) {
     (a) =>
       run(() => {
         service.unlinkPattern(a.disturbance_id, a.pattern_id);
+        return { unlinked: true };
+      }),
+  );
+  const partText = z.string().nullable().optional();
+  server.registerTool(
+    "freedom_create_part",
+    {
+      title: "Add a part",
+      description:
+        "Save a part the person has met, in their own words. A name is optional: a part can stay unnamed until one feels right. Record a role only when the person uses the word or agrees to it.",
+      inputSchema: {
+        idempotency_key: key,
+        name: partText,
+        role: z.enum(partRoles).nullable().optional(),
+        description: partText,
+        body_location: partText,
+        looks_like: partText,
+        job: partText,
+        fears: partText,
+        wants_known: partText,
+        notes: partText,
+      },
+      annotations: write,
+    },
+    (a) =>
+      run(() => {
+        const { idempotency_key, ...input } = a;
+        return service.parts.create(input, idempotency_key);
+      }),
+  );
+  server.registerTool(
+    "freedom_get_part",
+    {
+      title: "Open a part",
+      description:
+        "Get one part and its trailheads, the disturbances that led to it, newest first.",
+      inputSchema: { id },
+      annotations: read,
+    },
+    (a) => run(() => service.parts.get(a.id)),
+  );
+  server.registerTool(
+    "freedom_list_parts",
+    {
+      title: "Browse parts",
+      description:
+        "List the parts this person has met, by name, with unnamed parts last.",
+      inputSchema: { ...page, include_archived: z.boolean().default(false) },
+      annotations: read,
+    },
+    (a) => run(() => service.parts.list(a.include_archived, a.limit, a.cursor)),
+  );
+  server.registerTool(
+    "freedom_update_part",
+    {
+      title: "Edit a part",
+      description:
+        "Patch what is known about a part, including its name, or archive it. Use the person's words; null clears a field.",
+      inputSchema: { id, patch: z.record(z.string(), z.unknown()) },
+      annotations: write,
+    },
+    (a) => run(() => service.parts.update(a.id, a.patch)),
+  );
+  server.registerTool(
+    "freedom_delete_part",
+    {
+      title: "Delete a part",
+      description:
+        "Permanently delete a part, its revisions and its trailhead links. The disturbances stay.",
+      inputSchema: { id },
+      annotations: destructive,
+    },
+    (a) => run(() => service.parts.delete(a.id)),
+  );
+  server.registerTool(
+    "freedom_link_part",
+    {
+      title: "Mark a trailhead",
+      description:
+        "Mark a disturbance as a trailhead to a part, once the person has made that connection. Never infer it.",
+      inputSchema: { disturbance_id: id, part_id: id, note: partText },
+      annotations: write,
+    },
+    (a) => run(() => service.parts.link(a.disturbance_id, a.part_id, a.note)),
+  );
+  server.registerTool(
+    "freedom_unlink_part",
+    {
+      title: "Unmark a trailhead",
+      description: "Remove the link between a disturbance and a part.",
+      inputSchema: { disturbance_id: id, part_id: id },
+      annotations: write,
+    },
+    (a) =>
+      run(() => {
+        service.parts.unlink(a.disturbance_id, a.part_id);
         return { unlinked: true };
       }),
   );

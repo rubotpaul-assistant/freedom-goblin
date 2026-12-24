@@ -87,6 +87,7 @@ export function buildApp(service: FreedomService = createService()) {
     ...(typeof query.pattern_id === "string"
       ? { pattern_id: query.pattern_id }
       : {}),
+    ...(typeof query.part_id === "string" ? { part_id: query.part_id } : {}),
   });
   app.get("/api/disturbances", async (request) =>
     ok(

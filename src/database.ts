@@ -29,6 +29,7 @@ export function openDatabase(filename: string): Sqlite {
     INSERT OR IGNORE INTO migrations(version) VALUES(1);
   `);
   addReflectionFramework(db);
+  addParts(db);
   return db;
 }
 
@@ -45,4 +46,13 @@ function addReflectionFramework(db: Sqlite): void {
       "ALTER TABLE sessions ADD COLUMN framework TEXT NOT NULL DEFAULT 'legacy_six'",
     );
   db.exec("INSERT OR IGNORE INTO migrations(version) VALUES(2)");
+}
+
+/** Migration 3: a library of parts, and the disturbances that led to them. */
+function addParts(db: Sqlite): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS parts(id TEXT PRIMARY KEY,name TEXT,role TEXT,description TEXT,body_location TEXT,looks_like TEXT,job TEXT,fears TEXT,wants_known TEXT,notes TEXT,status TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS disturbance_parts(disturbance_id TEXT NOT NULL REFERENCES disturbances(id) ON DELETE CASCADE,part_id TEXT NOT NULL REFERENCES parts(id) ON DELETE CASCADE,note TEXT,created_at TEXT NOT NULL,PRIMARY KEY(disturbance_id,part_id));
+    INSERT OR IGNORE INTO migrations(version) VALUES(3);
+  `);
 }
