@@ -62,7 +62,7 @@ function sortGuesses(part: Part, others: Part[], guesses: string[]) {
   const taken = new Set(others.map((other) => sameName(other.name ?? "")));
   const offers: string[] = [];
   const left_out: NameInvitation["left_out"] = [];
-  const seen = new Set([sameName(part.name ?? "")]);
+  const seen = new Set(["", sameName(part.name ?? "")]);
   for (const guess of guesses.map((name) => name.trim())) {
     const key = sameName(guess);
     const reason = seen.has(key)

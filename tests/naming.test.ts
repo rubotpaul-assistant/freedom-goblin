@@ -71,7 +71,7 @@ describe("inviting a part's name", () => {
   it("checks whether a name the part already has still fits", () => {
     service.parts.update(id, { name: "The Timekeeper" });
 
-    const invitation = service.parts.inviteName(id, ["Timekeeper"]);
+    const invitation = service.parts.inviteName(id, ["Timekeeper", "", " "]);
 
     expect(invitation.say_first).toContain("“The Timekeeper”. Does that still");
     expect(invitation.offers).toEqual([]);
