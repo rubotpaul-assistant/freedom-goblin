@@ -25,6 +25,26 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+it("introduces itself with an icon Claude can use and titled tools", async () => {
+  const info = client.getServerVersion()!;
+  expect(info.title).toBe("Freedom Goblin");
+  expect(info.description).toBeTruthy();
+  expect(client.getInstructions()).toContain("Freedom Goblin");
+  // Claude's limits: one inline PNG, 64 to 128 px, under 10 KB, in a serverInfo
+  // under about 16,000 characters.
+  const [icon] = info.icons!;
+  const png = Buffer.from(
+    icon!.src.replace("data:image/png;base64,", ""),
+    "base64",
+  );
+  expect(png.subarray(1, 4).toString()).toBe("PNG");
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([128, 128]);
+  expect(png.length).toBeLessThan(10_000);
+  expect(JSON.stringify(info).length).toBeLessThan(16_000);
+  const { tools } = await client.listTools();
+  expect(tools.filter((tool) => !tool.title)).toEqual([]);
+});
+
 it("discovers the complete tool surface and calls through stdio", async () => {
   const tools = await client.listTools();
   expect(tools.tools.length).toBeGreaterThanOrEqual(29);

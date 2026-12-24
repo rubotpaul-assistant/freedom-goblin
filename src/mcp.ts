@@ -4,12 +4,16 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { DomainError } from "./domain.js";
+import { identity, instructions } from "./identity.js";
 import { describeSteps, reflectionSteps } from "./reflection.js";
 import { createService } from "./runtime.js";
 import type { FreedomService } from "./service.js";
 
 export function createMcpServer(service: FreedomService = createService()) {
-  const server = new McpServer({ name: "freedom-goblin", version: "0.1.0" });
+  const server = new McpServer(
+    { name: "freedom-goblin", version: "0.1.0", ...identity },
+    { instructions },
+  );
   const hosted = Boolean(process.env.WORKSHOP_DATA_DIR);
   const id = z.string().uuid(),
     key = z.string().min(1).max(200);
@@ -53,6 +57,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_create_disturbance",
     {
+      title: "Log a disturbance",
       description:
         "Capture a disturbance locally. Requires a title or raw note; creates no reflection.",
       inputSchema: {
@@ -74,6 +79,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_get_disturbance",
     {
+      title: "Open a disturbance",
       description: "Get one disturbance and its current lifecycle state.",
       inputSchema: { id },
       annotations: read,
@@ -83,6 +89,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_update_disturbance",
     {
+      title: "Edit a disturbance",
       description:
         "Patch disturbance content or invoke a validated status transition.",
       inputSchema: { id, patch: z.record(z.string(), z.unknown()) },
@@ -93,6 +100,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_delete_disturbance",
     {
+      title: "Delete a disturbance",
       description:
         "Permanently delete a disturbance and owned sessions, links, revisions, and attachments.",
       inputSchema: { id },
@@ -103,6 +111,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_list_disturbances",
     {
+      title: "Browse disturbances",
       description: "List history ordered by occurred_at then ID.",
       inputSchema: {
         ...page,
@@ -127,6 +136,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_list_unfinished",
     {
+      title: "List unfinished reflections",
       description:
         "List inbox, ready, and active reflection items, oldest first.",
       inputSchema: { ...page, include_snoozed: z.boolean().default(false) },
@@ -145,6 +155,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_snooze_disturbance",
     {
+      title: "Snooze a disturbance",
       description:
         "Hide an unfinished item until a future instant, or clear snooze with null.",
       inputSchema: { id, snoozed_until: z.string().nullable() },
@@ -155,6 +166,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_close_disturbance",
     {
+      title: "Close without reflecting",
       description: "Close without reflection; abandons any active draft.",
       inputSchema: { id },
       annotations: write,
@@ -179,6 +191,7 @@ export function createMcpServer(service: FreedomService = createService()) {
     server.registerTool(
       `freedom_create_${prefix}`,
       {
+        title: `Add a ${type}`,
         description: `Create a user-authored ${type}.`,
         inputSchema: {
           idempotency_key: key,
@@ -207,12 +220,18 @@ export function createMcpServer(service: FreedomService = createService()) {
     );
     server.registerTool(
       `freedom_get_${prefix}`,
-      { description: `Get a ${type}.`, inputSchema: { id }, annotations: read },
+      {
+        title: `Open a ${type}`,
+        description: `Get a ${type}.`,
+        inputSchema: { id },
+        annotations: read,
+      },
       (a) => run(() => service.getLibrary(type, a.id)),
     );
     server.registerTool(
       `freedom_update_${prefix}`,
       {
+        title: `Edit a ${type}`,
         description: `Patch or archive a ${type}.`,
         inputSchema: { id, patch: z.record(z.string(), z.unknown()) },
         annotations: write,
@@ -222,6 +241,7 @@ export function createMcpServer(service: FreedomService = createService()) {
     server.registerTool(
       `freedom_delete_${prefix}`,
       {
+        title: `Delete a ${type}`,
         description: `Permanently delete a ${type}, revisions, and links.`,
         inputSchema: { id },
         annotations: destructive,
@@ -231,6 +251,7 @@ export function createMcpServer(service: FreedomService = createService()) {
     server.registerTool(
       `freedom_list_${type === "quality" ? "qualities" : "patterns"}`,
       {
+        title: type === "quality" ? "Browse qualities" : "Browse patterns",
         description: `List ${type} records by name.`,
         inputSchema: { ...page, include_archived: z.boolean().default(false) },
         annotations: read,
@@ -244,6 +265,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_link_pattern",
     {
+      title: "Link a pattern",
       description:
         "Explicitly link a disturbance and pattern; never infers a cause.",
       inputSchema: {
@@ -262,6 +284,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_unlink_pattern",
     {
+      title: "Unlink a pattern",
       description: "Remove an explicit disturbance-pattern link.",
       inputSchema: { disturbance_id: id, pattern_id: id },
       annotations: write,
@@ -275,6 +298,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_link_quality",
     {
+      title: "Link a quality",
       description:
         "Explicitly link a quality to exactly one session or pattern.",
       inputSchema: {
@@ -297,6 +321,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_unlink_quality",
     {
+      title: "Unlink a quality",
       description: "Remove an explicit quality link.",
       inputSchema: {
         quality_id: id,
@@ -317,6 +342,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_start_repatterning",
     {
+      title: "Start a reflection",
       description: `Start or reuse the one draft reflection for a disturbance. New reflections follow AWARE, five steps with one nullable answer each: ${awareSteps} The returned session lists its framework and steps.`,
       inputSchema: { disturbance_id: id, idempotency_key: key },
       annotations: write,
@@ -326,6 +352,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_update_repatterning",
     {
+      title: "Save reflection answers",
       description:
         "Save nullable answers, current step, or desired action on a draft. answers holds one entry per step in the session's steps list (five for AWARE, six for legacy_six reflections saved earlier); current_step runs from 1 to that count.",
       inputSchema: { id, patch: z.record(z.string(), z.unknown()) },
@@ -336,6 +363,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_get_repatterning",
     {
+      title: "Resume a reflection",
       description:
         "Retrieve a reflection for exact resumption, with its framework and the prompt for each step.",
       inputSchema: { id },
@@ -346,6 +374,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_complete_repatterning",
     {
+      title: "Complete a reflection",
       description: "Explicitly complete a draft; unanswered steps remain null.",
       inputSchema: { id, confirmed: z.literal(true), idempotency_key: key },
       annotations: write,
@@ -363,6 +392,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_abandon_repatterning",
     {
+      title: "Set a reflection aside",
       description: "Abandon a draft while retaining its answers.",
       inputSchema: { id, idempotency_key: key },
       annotations: write,
@@ -375,6 +405,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_delete_repatterning",
     {
+      title: "Delete a reflection",
       description:
         "Delete a reflection and apply documented disturbance state rules.",
       inputSchema: { id },
@@ -385,6 +416,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_list_repatterning_sessions",
     {
+      title: "Browse reflections",
       description: "List reflection history newest first.",
       inputSchema: {
         ...page,
@@ -401,6 +433,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_add_attachment",
     {
+      title: "Attach a link or file",
       description: hosted
         ? "Attach an HTTP(S) link or base64 file. The entire request must fit 256 KiB. Hosted exports include metadata only. Keep your original file because this connector cannot download its bytes."
         : "Attach an HTTP(S) link or an application-managed base64 file (maximum 5 MB). Provide exactly one kind.",
@@ -435,6 +468,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_delete_attachment",
     {
+      title: "Delete an attachment",
       description:
         "Delete attachment metadata and any application-managed file.",
       inputSchema: { id },
@@ -445,6 +479,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_export_data",
     {
+      title: "Export the journal",
       description: hosted
         ? "Return your records and attachment metadata inline as JSON or CSV. File contents are excluded."
         : "Export all local user records as JSON or a CSV directory bundle.",
@@ -459,6 +494,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   server.registerTool(
     "freedom_delete_all_data",
     {
+      title: "Delete everything",
       description:
         "Permanently delete all application-managed user data after exact confirmation.",
       inputSchema: { confirmation: z.literal("DELETE_ALL_USER_DATA") },
