@@ -176,6 +176,16 @@ export class PartLibrary {
     return this.get(partId);
   }
 
+  /** Mark a trailhead found in a reflection, keeping any note it has. */
+  markTrailhead(disturbanceId: string, partId: string): void {
+    this.find(partId);
+    this.db
+      .prepare(
+        "INSERT OR IGNORE INTO disturbance_parts(disturbance_id,part_id,note,created_at) VALUES(?,?,NULL,?)",
+      )
+      .run(disturbanceId, partId, this.journal.now());
+  }
+
   unlink(disturbanceId: string, partId: string): void {
     const { changes } = this.db
       .prepare(

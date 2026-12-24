@@ -31,6 +31,7 @@ export function openDatabase(filename: string): Sqlite {
   addReflectionFramework(db);
   addParts(db);
   addDeclinedNames(db);
+  addSessionPart(db);
   return db;
 }
 
@@ -69,4 +70,13 @@ function addDeclinedNames(db: Sqlite): void {
       "ALTER TABLE parts ADD COLUMN declined_names TEXT NOT NULL DEFAULT '[]'",
     );
   db.exec("INSERT OR IGNORE INTO migrations(version) VALUES(4)");
+}
+
+/** Migration 5: the part an IFS reflection got to know. */
+function addSessionPart(db: Sqlite): void {
+  if (!hasColumn(db, "sessions", "part_id"))
+    db.exec(
+      "ALTER TABLE sessions ADD COLUMN part_id TEXT REFERENCES parts(id) ON DELETE SET NULL",
+    );
+  db.exec("INSERT OR IGNORE INTO migrations(version) VALUES(5)");
 }

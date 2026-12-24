@@ -2,9 +2,17 @@ import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
-import { DomainError } from "./domain.js";
+import { z } from "zod";
+import { DomainError, parseInput } from "./domain.js";
+import { startableFrameworks } from "./reflection.js";
 import { createService } from "./runtime.js";
 import type { FreedomService } from "./service.js";
+
+const startRequest = z.object({
+  idempotency_key: z.string().min(1).max(200).optional(),
+  framework: z.enum(startableFrameworks).optional(),
+  parts_work_reviewed: z.boolean().optional(),
+});
 
 export function buildApp(service: FreedomService = createService()) {
   const app = Fastify({ logger: false, bodyLimit: 1_000_000 });
@@ -138,11 +146,18 @@ export function buildApp(service: FreedomService = createService()) {
     ),
   );
   app.post("/api/disturbances/:id/start", async (request) => {
-    const body = (request.body ?? {}) as { idempotency_key?: string };
+    const { idempotency_key, ...options } = parseInput(
+      startRequest,
+      request.body ?? {},
+    );
     return ok(
       service.startSession(
         (request.params as { id: string }).id,
-        body.idempotency_key,
+        idempotency_key,
+        {
+          framework: options.framework,
+          partsWorkReviewed: options.parts_work_reviewed,
+        },
       ),
     );
   });

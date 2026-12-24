@@ -103,6 +103,10 @@ export interface Session {
   current_step: number;
   answers: Array<string | null>;
   desired_action: string | null;
+  /** The part met in an IFS reflection. */
+  part_id: string | null;
+  /** Words to show or say before the first question, if any. */
+  notice: string | null;
   status: SessionStatus;
   created_at: string;
   updated_at: string;
@@ -208,6 +212,7 @@ export const sessionPatch = z
       .max(maxReflectionSteps)
       .optional(),
     desired_action: nullableText,
+    part_id: z.string().uuid().nullable().optional(),
   })
   .strict();
 export const pagination = z

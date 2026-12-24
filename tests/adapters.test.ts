@@ -578,4 +578,79 @@ describe("application adapters", () => {
     expect(allowed.split(",").sort()).toEqual(readOnly.sort());
     await close();
   });
+
+  it("guides an IFS reflection over MCP and shows its list first", async () => {
+    const { call, close } = await connect(service);
+    const item = service.createDisturbance(
+      { raw_note: "Missed the bus" },
+      "mcp-ifs-item",
+    ).record;
+    const start = { disturbance_id: item.id, framework: "ifs" };
+
+    const refused = await call("freedom_start_repatterning", {
+      ...start,
+      idempotency_key: "too-soon",
+    });
+    expect(refused).toMatchObject({
+      ok: false,
+      error: {
+        code: "CONFLICT",
+        field: "parts_work_reviewed",
+        message: expect.stringContaining("trained therapist"),
+      },
+    });
+
+    const { data: session } = await call("freedom_start_repatterning", {
+      ...start,
+      parts_work_reviewed: true,
+      idempotency_key: "ready",
+    });
+    expect(session).toMatchObject({
+      framework: "ifs",
+      notice: expect.stringContaining("isn't therapy"),
+      guide: { prompt: expect.stringContaining("EXILES: GO CAREFULLY") },
+    });
+
+    const part = service.parts.create({ job: "hides", role: "exile" });
+    const { data: saved } = await call("freedom_update_repatterning", {
+      id: session.id,
+      patch: { part_id: part.id, current_step: 2 },
+    });
+    expect(saved.guide).toMatchObject({
+      current_step: { step: "Find" },
+      caution: expect.stringContaining("which part looks after it"),
+    });
+    expect(saved.guide).not.toHaveProperty("prompt");
+    const resumed = await call("freedom_get_repatterning", { id: session.id });
+    expect(resumed.data.guide).toHaveProperty("prompt");
+
+    service.finishSession(session.id, "completed", true);
+    const done = await call("freedom_get_repatterning", { id: session.id });
+    expect(done.data).not.toHaveProperty("guide");
+    await close();
+  });
+
+  it("starts an IFS reflection over HTTP and checks the request", async () => {
+    const app = buildApp(service);
+    const item = service.createDisturbance({ title: "Bus" }, "http-ifs").record;
+    const start = (payload: Record<string, unknown>) =>
+      app.inject({
+        method: "POST",
+        url: `/api/disturbances/${item.id}/start`,
+        payload,
+      });
+    try {
+      expect((await start({ framework: "legacy_six" })).statusCode).toBe(400);
+      const refused = await start({ framework: "ifs" });
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json().error.field).toBe("parts_work_reviewed");
+      const started = await start({
+        framework: "ifs",
+        parts_work_reviewed: true,
+      });
+      expect(started.json().data.framework).toBe("ifs");
+    } finally {
+      await app.close();
+    }
+  });
 });

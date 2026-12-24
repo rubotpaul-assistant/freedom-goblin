@@ -3,9 +3,14 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
-import { DomainError, partRoles } from "./domain.js";
+import { DomainError, partRoles, type Session } from "./domain.js";
 import { identity, instructions } from "./identity.js";
-import { describeSteps, reflectionSteps } from "./reflection.js";
+import { guideFor } from "./ifs-guide.js";
+import {
+  describeSteps,
+  reflectionSteps,
+  startableFrameworks,
+} from "./reflection.js";
 import { maxNameGuesses } from "./naming.js";
 import { createService } from "./runtime.js";
 import type { FreedomService } from "./service.js";
@@ -55,6 +60,12 @@ export function createMcpServer(service: FreedomService = createService()) {
     openWorldHint: false,
   };
   const awareSteps = describeSteps(reflectionSteps.aware);
+  /** Add the guidance an IFS reflection needs; the whole of it, or one step. */
+  const guided = (session: Session, whole: boolean) => {
+    const part = session.part_id ? service.parts.get(session.part_id) : null;
+    const guide = guideFor(session, part, whole);
+    return guide ? { ...session, guide } : session;
+  };
   server.registerTool(
     "freedom_create_disturbance",
     {
@@ -469,33 +480,51 @@ export function createMcpServer(service: FreedomService = createService()) {
     "freedom_start_repatterning",
     {
       title: "Start a reflection",
-      description: `Start or reuse the one draft reflection for a disturbance. New reflections follow AWARE, five steps with one nullable answer each: ${awareSteps} The returned session lists its framework and steps.`,
-      inputSchema: { disturbance_id: id, idempotency_key: key },
+      description: `Start or reuse the one draft reflection for a disturbance. Two frameworks are available. aware, the default, has five steps with one nullable answer each: ${awareSteps} ifs treats the disturbance as a trailhead and follows it to the part behind it, in eight IFS-informed steps that stay with protective parts. The returned session lists its framework and steps. An IFS session also returns a notice to say first and a guide on how to run it: follow the guide. This isn't therapy, and you are not a therapist. Before a first IFS reflection the person reads a short list of times to see a therapist instead; set parts_work_reviewed only once they have.`,
+      inputSchema: {
+        disturbance_id: id,
+        idempotency_key: key,
+        framework: z.enum(startableFrameworks).optional(),
+        parts_work_reviewed: z.boolean().optional(),
+      },
       annotations: write,
     },
-    (a) => run(() => service.startSession(a.disturbance_id, a.idempotency_key)),
+    (a) =>
+      run(() =>
+        guided(
+          service.startSession(a.disturbance_id, a.idempotency_key, {
+            framework: a.framework,
+            partsWorkReviewed: a.parts_work_reviewed,
+          }),
+          true,
+        ),
+      ),
   );
   server.registerTool(
     "freedom_update_repatterning",
     {
       title: "Save reflection answers",
       description:
-        "Save nullable answers, current step, or desired action on a draft. answers holds one entry per step in the session's steps list (five for AWARE, six for legacy_six reflections saved earlier); current_step runs from 1 to that count.",
+        "Save nullable answers, current step, or desired action on a draft. answers holds one entry per step in the session's steps list (five for AWARE, eight for IFS, six for legacy_six reflections saved earlier); current_step runs from 1 to that count. In an IFS reflection, part_id records the part the person met and marks the disturbance as a trailhead to it; the reply carries notes for the current step.",
       inputSchema: { id, patch: z.record(z.string(), z.unknown()) },
       annotations: write,
     },
-    (a) => run(() => service.updateSession(a.id, a.patch)),
+    (a) => run(() => guided(service.updateSession(a.id, a.patch), false)),
   );
   server.registerTool(
     "freedom_get_repatterning",
     {
       title: "Resume a reflection",
       description:
-        "Retrieve a reflection for exact resumption, with its framework and the prompt for each step.",
+        "Retrieve a reflection for exact resumption, with its framework and the prompt for each step. An open IFS reflection comes with its guide.",
       inputSchema: { id },
       annotations: read,
     },
-    (a) => run(() => service.getSession(a.id)),
+    (a) =>
+      run(() => {
+        const session = service.getSession(a.id);
+        return session.status === "draft" ? guided(session, true) : session;
+      }),
   );
   server.registerTool(
     "freedom_complete_repatterning",
