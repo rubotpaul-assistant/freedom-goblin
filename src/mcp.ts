@@ -6,6 +6,7 @@ import { z } from "zod";
 import { DomainError, partRoles } from "./domain.js";
 import { identity, instructions } from "./identity.js";
 import { describeSteps, reflectionSteps } from "./reflection.js";
+import { maxNameGuesses } from "./naming.js";
 import { createService } from "./runtime.js";
 import type { FreedomService } from "./service.js";
 
@@ -355,6 +356,34 @@ export function createMcpServer(service: FreedomService = createService()) {
       annotations: write,
     },
     (a) => run(() => service.parts.update(a.id, a.patch)),
+  );
+  server.registerTool(
+    "freedom_invite_part_name",
+    {
+      title: "Invite a part's name",
+      description:
+        "Get the words to invite a name for a part: an open question first, then up to three gentle guesses if nothing comes. Write the guesses yourself from the person's own words about the part. Guesses they turned down before, names other parts have and role words are left out. Saves nothing.",
+      inputSchema: {
+        part_id: id,
+        guesses: z.array(z.string().max(200)).max(maxNameGuesses).optional(),
+      },
+      annotations: read,
+    },
+    (a) => run(() => service.parts.inviteName(a.part_id, a.guesses)),
+  );
+  server.registerTool(
+    "freedom_decline_part_names",
+    {
+      title: "Set name guesses aside",
+      description:
+        "Remember name guesses the person turned down for a part, so they are not offered again.",
+      inputSchema: {
+        part_id: id,
+        names: z.array(z.string().min(1).max(200)).min(1).max(20),
+      },
+      annotations: write,
+    },
+    (a) => run(() => service.parts.declineNames(a.part_id, a.names)),
   );
   server.registerTool(
     "freedom_delete_part",

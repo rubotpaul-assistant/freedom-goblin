@@ -77,6 +77,8 @@ export interface Part {
   fears: string | null;
   wants_known: string | null;
   notes: string | null;
+  /** Guesses at a name that the person has turned down. */
+  declined_names: string[];
   status: EntityStatus;
   created_at: string;
   updated_at: string;
@@ -196,6 +198,7 @@ export const partPatch = z
   .refine((value) => Object.keys(value).length > 0, {
     message: "Change at least one field",
   });
+export const partNames = z.array(z.string().trim().min(1).max(200)).max(20);
 export const sessionPatch = z
   .object({
     current_step: z.number().int().min(1).max(maxReflectionSteps).optional(),
