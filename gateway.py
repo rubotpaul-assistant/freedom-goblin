@@ -47,6 +47,12 @@ ACCOUNT = urlsplit(ACCOUNT_SERVICE)
 ACCOUNT_PORT = ACCOUNT.port  # Reading it here refuses a port that cannot exist.
 MAX_INPUT = 256 * 1024
 CAPACITY = threading.BoundedSemaphore(12)
+# The one page this server offers a chat to draw (MCP Apps). It holds no account
+# data, but reading it still takes a grant, like everything else here.
+PAGE = f"ui://{PRODUCT}-goblin/dashboard.html"
+METHODS = frozenset(
+    ("initialize", "tools/list", "tools/call", "resources/list", "resources/read")
+)
 VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
 
 
@@ -177,6 +183,14 @@ def invoke(message, subject, version):
             raise RequestError(503) from error
 
 
+def names_other_page(message):
+    """Say whether a read asks for anything but the dashboard page."""
+    params = message.get("params")
+    return message["method"] == "resources/read" and (
+        not isinstance(params, dict) or params.get("uri") != PAGE
+    )
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         # Request lines and tool payloads can contain private information.
@@ -267,7 +281,7 @@ class Handler(BaseHTTPRequestHandler):
             raise RequestError(400)
         if method == "ping":
             return self.reply(200, {"jsonrpc": "2.0", "id": rid, "result": {}})
-        if method not in ("initialize", "tools/list", "tools/call"):
+        if method not in METHODS:
             return self.reply(
                 200,
                 {
@@ -283,9 +297,20 @@ class Handler(BaseHTTPRequestHandler):
             required = PRODUCT + (":read" if params["name"] in READ_TOOLS else ":write")
             if required not in scopes:
                 raise RequestError(403)
+        if method.startswith("resources/"):
+            if PRODUCT + ":read" not in scopes:
+                raise RequestError(403)
+            if names_other_page(message):
+                error = {"code": -32002, "message": "Resource not found"}
+                return self.reply(
+                    200, {"jsonrpc": "2.0", "id": message["id"], "error": error}
+                )
         result = invoke(message, subject, version)
         if method == "initialize" and "result" in result:
-            result["result"]["capabilities"] = {"tools": {}}
+            result["result"]["capabilities"] = {"tools": {}, "resources": {}}
+        if method == "resources/list" and "result" in result:
+            listed = result["result"]["resources"]
+            result["result"]["resources"] = [r for r in listed if r["uri"] == PAGE]
         if method == "tools/list" and "result" in result:
             listed = result["result"]["tools"]
             result["result"]["tools"] = [

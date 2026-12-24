@@ -4,6 +4,14 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import {
+  dashboard,
+  description as dashboardDescription,
+  pageHtml,
+  pageType,
+  pageUri,
+  summary,
+} from "./dashboard.js";
+import {
   approachPreferences,
   DomainError,
   namingPreferences,
@@ -38,21 +46,24 @@ export function createMcpServer(service: FreedomService = createService()) {
     content: [{ type: "text" as const, text: JSON.stringify(value) }],
     structuredContent: value as Record<string, unknown>,
   });
+  const failure = (error: unknown) => {
+    const e =
+      error instanceof DomainError
+        ? error
+        : new DomainError(
+            "VALIDATION_ERROR",
+            "The operation could not be completed",
+          );
+    return result({
+      ok: false,
+      error: { code: e.code, message: e.message, field: e.field },
+    });
+  };
   const run = (fn: () => unknown) => {
     try {
       return result({ ok: true, data: fn() });
     } catch (error) {
-      const e =
-        error instanceof DomainError
-          ? error
-          : new DomainError(
-              "VALIDATION_ERROR",
-              "The operation could not be completed",
-            );
-      return result({
-        ok: false,
-        error: { code: e.code, message: e.message, field: e.field },
-      });
+      return failure(error);
     }
   };
   const read = { readOnlyHint: true, openWorldHint: false };
@@ -709,6 +720,41 @@ export function createMcpServer(service: FreedomService = createService()) {
       annotations: destructive,
     },
     (a) => run(() => service.deleteAllData(a.confirmation)),
+  );
+  server.registerResource(
+    "freedom-dashboard",
+    pageUri,
+    { title: "Freedom dashboard", mimeType: pageType },
+    async () => ({
+      contents: [
+        {
+          uri: pageUri,
+          mimeType: pageType,
+          text: await pageHtml(),
+          _meta: { ui: { prefersBorder: false } },
+        },
+      ],
+    }),
+  );
+  server.registerTool(
+    "freedom_show_dashboard",
+    {
+      title: "Show the dashboard",
+      description: dashboardDescription,
+      annotations: read,
+      _meta: { ui: { resourceUri: pageUri } },
+    },
+    () => {
+      try {
+        const checklist = service.checklist();
+        return {
+          content: [{ type: "text" as const, text: summary(checklist) }],
+          structuredContent: dashboard(checklist),
+        };
+      } catch (error) {
+        return { ...failure(error), isError: true };
+      }
+    },
   );
   return server;
 }
