@@ -11,6 +11,7 @@
 - Revisions retain prior values only for changed private fields and are purged with their owner. Clearing a text field therefore removes prior content from revisions when the owner is later deleted; no search index or cache exists.
 - The verified attribution source is Scott Britton's public article at `https://blog.scottbritton.me/p/the-freedom-log-the-simple-most-transformative` (HTTP 200 and matching title verified 2026-12-08). No endorsement is claimed.
 - Reflections follow AWARE: Acknowledge, Welcome, Accept, Replace, Experience. The prompts adapt the "Accept, Release and Replace" method in Scott Britton's public article at `https://scottbritton.me/writing/how-to-release-and-transform-the-patterns-that-shape-your-reality/` (read 2026-12-17); the AWARE ordering is the owner's, and release is folded into Accept. Each session stores its `framework`. Sessions saved before AWARE are migrated as `legacy_six` and keep the six earlier questions, so their answers stay readable and editable. No endorsement is claimed.
+- **When a moment was completed.** A finished reflection stores its own time, so an integrated moment keeps that date through later edits and archiving. Closing stores no time. The history uses the closed moment's last change instead, and gives no date once the moment has been edited or archived, because the last change is no longer the closing. Snoozing a closed moment or taking it back out of the archive leaves no trace of its own, so either one moves the date.
 
 ## IFS mode (2026-12-24)
 

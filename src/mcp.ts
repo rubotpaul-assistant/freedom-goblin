@@ -19,6 +19,11 @@ import {
   partSenses,
   type Session,
 } from "./domain.js";
+import {
+  description as historyDescription,
+  history,
+  summary as historySummary,
+} from "./history.js";
 import { identity, instructions } from "./identity.js";
 import { guideFor } from "./ifs-guide.js";
 import {
@@ -750,6 +755,25 @@ export function createMcpServer(service: FreedomService = createService()) {
         return {
           content: [{ type: "text" as const, text: summary(checklist) }],
           structuredContent: dashboard(checklist),
+        };
+      } catch (error) {
+        return { ...failure(error), isError: true };
+      }
+    },
+  );
+  server.registerTool(
+    "freedom_show_history",
+    {
+      title: "Show the history",
+      description: historyDescription,
+      annotations: read,
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    () => {
+      try {
+        return {
+          content: [{ type: "text" as const, text: historySummary }],
+          structuredContent: history(service.completedMoments()),
         };
       } catch (error) {
         return { ...failure(error), isError: true };
