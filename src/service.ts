@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
+import { mostTitles, type Checklist } from "./dashboard.js";
 import type { Sqlite } from "./database.js";
 import {
   DomainError,
@@ -492,6 +493,37 @@ export class FreedomService {
         more && last
           ? Buffer.from(`${last.occurred_at}|${last.id}`).toString("base64url")
           : null,
+    };
+  }
+  /**
+   * Count open and checked-off moments, with the newest titles of each. Snoozed
+   * moments stay out of the open ones, as in the unfinished list. Only titles
+   * are read, so no other private field can reach the dashboard.
+   */
+  checklist(): Checklist {
+    const open =
+      "status IN ('inbox','ready','in_repatterning') AND (snoozed_until IS NULL OR snoozed_until <= ?)";
+    const done = "status IN ('integrated','closed','archived')";
+    const now = this.now();
+    const count = (where: string, ...values: string[]) =>
+      this.db
+        .prepare(`SELECT COUNT(*) FROM disturbances WHERE ${where}`)
+        .pluck()
+        .get(...values) as number;
+    const titles = (where: string, ...values: string[]) =>
+      this.db
+        .prepare(
+          `SELECT title FROM disturbances WHERE ${where} ORDER BY occurred_at DESC,id DESC LIMIT ?`,
+        )
+        .pluck()
+        .all(...values, mostTitles) as Array<string | null>;
+    const underWay = count(`${open} AND status='in_repatterning'`, now);
+    return {
+      noted: count(open, now) - underWay,
+      under_way: underWay,
+      checked_off: count(done),
+      open: titles(open, now),
+      done: titles(done),
     };
   }
   snooze(id: string, until: string | null): Disturbance {

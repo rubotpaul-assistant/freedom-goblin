@@ -25,6 +25,9 @@ only if nothing comes, and leaves it unnamed if that's what fits. Tell it which
 way of working you prefer, and your assistant will still check how you're doing
 today before it suggests one.
 
+Ask to see your dashboard, and a chat that can draw cards shows which moments are
+still open and which you've checked off. It shows titles only, never your notes.
+
 ### What it won't do
 
 Freedom Goblin isn't a therapist, and neither is an assistant using it. Before

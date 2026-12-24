@@ -78,4 +78,5 @@ export const instructions = [
   "patterns and qualities are named by the person and linked only when",
   "they make the connection. Unfinished items are waiting, not overdue.",
   "Freedom Goblin is not a therapist, and neither are you while using it.",
+  "freedom_show_dashboard draws the moments still open, by title, as a card.",
 ].join(" ");
