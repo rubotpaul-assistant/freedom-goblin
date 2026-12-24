@@ -176,6 +176,10 @@ export class PartLibrary {
     return this.get(partId);
   }
 
+  isExile(id: string): boolean {
+    return this.find(id).role === "exile";
+  }
+
   /** Mark a trailhead found in a reflection, keeping any note it has. */
   markTrailhead(disturbanceId: string, partId: string): void {
     this.find(partId);

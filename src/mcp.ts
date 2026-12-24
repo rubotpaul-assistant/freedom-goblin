@@ -62,8 +62,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   const awareSteps = describeSteps(reflectionSteps.aware);
   /** Add the guidance an IFS reflection needs; the whole of it, or one step. */
   const guided = (session: Session, whole: boolean) => {
-    const part = session.part_id ? service.parts.get(session.part_id) : null;
-    const guide = guideFor(session, part, whole);
+    const guide = guideFor(session, whole);
     return guide ? { ...session, guide } : session;
   };
   server.registerTool(

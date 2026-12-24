@@ -1,4 +1,4 @@
-import type { Part, Session } from "./domain.js";
+import type { Session } from "./domain.js";
 
 /**
  * Guidance for the assistant that runs an IFS-informed reflection.
@@ -39,6 +39,7 @@ const shifts = `WHEN THINGS SHIFT
 - They ask you what it means: give the question back with what they have already said. Offer no theory.`;
 
 const exiles = `EXILES: GO CAREFULLY
+- If the session has a caution, it outranks the step. Follow it before you ask anything else.
 - Stay with protectors. Going around them to a hurt part can set off a painful backlash, so this reflection ends at asking permission.
 - Never look for an exile, and never ask for its age, its story or a memory. Don't guide anyone to relive something, comfort a younger self inside a scene, or release a burden. That is work to do with a trained therapist.
 - If one comes forward unasked, neither push it away nor go in. Slow down. They can let it know that it has been noticed and that it isn't too much, and ask it to stay a little way off or share only a little of what it feels. Thank the protectors, come back to the room, and close. Say that this is a good one to bring to a therapist.
@@ -152,15 +153,11 @@ const stepNotes: readonly StepNotes[] = [
   },
 ];
 
-const exileCaution =
-  "They have marked this part as an exile. Don't ask it questions or go closer. Ask which part looks after it, and get to know that one instead. Meeting this one is for work with a trained therapist.";
-
 export interface IfsGuide {
   about: string;
   /** The whole prompt, sent when a reflection starts or is resumed. */
   prompt?: string;
   current_step: StepNotes;
-  caution: string | null;
 }
 
 /**
@@ -169,17 +166,12 @@ export interface IfsGuide {
  * Starting or resuming sends the whole prompt. Saving sends only the notes for
  * the step the person is on, which keeps the reply short.
  */
-export function guideFor(
-  session: Session,
-  part: Part | null,
-  whole: boolean,
-): IfsGuide | null {
+export function guideFor(session: Session, whole: boolean): IfsGuide | null {
   if (session.framework !== "ifs") return null;
   return {
     about:
       "How to run this reflection, for the assistant. Follow it; don't read it out.",
     ...(whole ? { prompt: ifsPrompt } : {}),
     current_step: stepNotes[session.current_step - 1]!,
-    caution: part?.role === "exile" ? exileCaution : null,
   };
 }

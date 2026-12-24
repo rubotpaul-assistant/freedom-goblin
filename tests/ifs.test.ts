@@ -6,6 +6,7 @@ import { openDatabase, type Sqlite } from "../src/database.js";
 import { DomainError, type Session } from "../src/domain.js";
 import { guideFor, ifsPrompt } from "../src/ifs-guide.js";
 import {
+  exileCaution,
   partsWorkNotice,
   reflectionSteps,
   stepsFor,
@@ -113,6 +114,19 @@ describe("an IFS reflection", () => {
     ).toBeNull();
   });
 
+  it("warns wherever the reflection is read while its part is an exile", () => {
+    const session = startIfs(capture().id);
+    const part = service.parts.create({ job: "hides", role: "exile" });
+
+    const warned = service.updateSession(session.id, { part_id: part.id });
+    expect(warned.caution).toBe(exileCaution);
+    expect(service.getSession(session.id).caution).toBe(exileCaution);
+    expect(service.listSessions().items[0]?.caution).toBe(exileCaution);
+
+    service.parts.update(part.id, { role: "manager" });
+    expect(service.getSession(session.id).caution).toBeNull();
+  });
+
   it("keeps the reflection when its part is deleted", () => {
     const session = startIfs(capture().id);
     const part = service.parts.create({ name: "The Planner" });
@@ -175,14 +189,13 @@ describe("the guide for whoever runs it", () => {
   it("sends the whole prompt at the start and one step after that", () => {
     const session = startIfs(capture().id);
 
-    const start = guideFor(session, null, true)!;
-    const later = guideFor({ ...session, current_step: 7 }, null, false)!;
+    const start = guideFor(session, true)!;
+    const later = guideFor({ ...session, current_step: 7 }, false)!;
 
     expect(start.prompt).toBe(ifsPrompt);
     expect(start.current_step.step).toBe("Arrive");
     expect(later).not.toHaveProperty("prompt");
     expect(later.current_step.step).toBe("Permission");
-    expect(later.caution).toBeNull();
   });
 
   it("has notes for every step, in order", () => {
@@ -190,26 +203,15 @@ describe("the guide for whoever runs it", () => {
 
     const names = session.steps.map(
       (_, index) =>
-        guideFor({ ...session, current_step: index + 1 }, null, false)!
-          .current_step.step,
+        guideFor({ ...session, current_step: index + 1 }, false)!.current_step
+          .step,
     );
 
     expect(names).toEqual(session.steps.map((step) => step.name));
   });
 
-  it("warns when the part they chose is an exile", () => {
-    const session = startIfs(capture().id);
-    const exile = service.parts.create({ job: "hides", role: "exile" });
-    const manager = service.parts.create({ job: "plans", role: "manager" });
-
-    expect(guideFor(session, exile, false)!.caution).toContain(
-      "trained therapist",
-    );
-    expect(guideFor(session, manager, false)!.caution).toBeNull();
-  });
-
   it("has nothing to add to other frameworks", () => {
-    expect(guideFor(service.startSession(capture().id), null, true)).toBeNull();
+    expect(guideFor(service.startSession(capture().id), true)).toBeNull();
   });
 
   it("keeps the limits that make this safe to offer", () => {

@@ -28,6 +28,7 @@ import {
 import { PartLibrary, partFromRow } from "./parts.js";
 import {
   currentFramework,
+  exileCaution,
   frameworkNames,
   partsWorkNotice,
   stepsFor,
@@ -145,6 +146,10 @@ export class FreedomService {
       framework,
       steps: stepsFor(framework),
       notice: framework === "ifs" ? partsWorkNotice : null,
+      caution:
+        row.part_id && this.parts.isExile(String(row.part_id))
+          ? exileCaution
+          : null,
       current_step: Number(row.current_step),
       answers: JSON.parse(String(row.answers)) as Array<string | null>,
     };

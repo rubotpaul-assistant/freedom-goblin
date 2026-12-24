@@ -107,6 +107,8 @@ export interface Session {
   part_id: string | null;
   /** Words to show or say before the first question, if any. */
   notice: string | null;
+  /** Why not to go on with the part chosen here, if there is a reason. */
+  caution: string | null;
   status: SessionStatus;
   created_at: string;
   updated_at: string;

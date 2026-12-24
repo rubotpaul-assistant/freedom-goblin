@@ -137,7 +137,11 @@ export const maxReflectionSteps = Math.max(
 
 /** Said at the start of every IFS reflection. */
 export const partsWorkNotice =
-  "This is a journal with some good questions in it. It isn't therapy, and neither Freedom Goblin nor an assistant using it is a therapist. You can stop at any point.";
+  "This is a journal with some good questions in it. It isn't therapy, and neither Freedom Goblin nor an assistant using it is a therapist. You can stop at any point. If you feel more flooded than curious, do: open your eyes, feel your feet, and go and find a person.";
+
+/** Shown while the part chosen in an IFS reflection is marked as an exile. */
+export const exileCaution =
+  "This part is marked as an exile, so leave it be here. Don't question it or go closer. Ask which part looks after it, and get to know that one instead. Meeting this one is for work with a trained therapist.";
 
 /** Read before a first IFS reflection. Answers are never stored. */
 export const whenToSeeATherapist = [

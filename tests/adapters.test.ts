@@ -616,9 +616,9 @@ describe("application adapters", () => {
       id: session.id,
       patch: { part_id: part.id, current_step: 2 },
     });
-    expect(saved.guide).toMatchObject({
-      current_step: { step: "Find" },
+    expect(saved).toMatchObject({
       caution: expect.stringContaining("which part looks after it"),
+      guide: { current_step: { step: "Find" } },
     });
     expect(saved.guide).not.toHaveProperty("prompt");
     const resumed = await call("freedom_get_repatterning", { id: session.id });

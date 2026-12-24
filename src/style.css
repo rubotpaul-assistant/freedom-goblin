@@ -114,6 +114,10 @@ select {
 textarea {
   min-height: 8rem;
 }
+.notice {
+  border-left: 0.3rem solid var(--teal);
+  padding: 0.5rem 1rem;
+}
 .step {
   opacity: 0.75;
 }

@@ -240,6 +240,37 @@ it("drives the browser application across capture, inbox, reflection, libraries,
   ).toBeTruthy();
 });
 
+it("shows the notice and caution when it resumes an IFS reflection", async () => {
+  const fetch = vi.mocked(globalThis.fetch);
+  const original = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (input, init) =>
+    String(input).endsWith("/start")
+      ? ({
+          json: async () => ({
+            ok: true,
+            data: {
+              ...session,
+              framework: "ifs",
+              answers: Array(8).fill(null),
+              notice: "Not therapy",
+              caution: "Leave this one be",
+            },
+          }),
+        } as Response)
+      : original(input, init),
+  );
+  render(<App />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Begin or resume reflection" }),
+  );
+
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Leave this one be",
+  );
+  expect(screen.getByText("Not therapy")).toBeTruthy();
+  expect(screen.getByText(/Step 1 of 8/)).toBeTruthy();
+});
+
 it("allows completion after a newer queued answer save recovers from an earlier failure", async () => {
   let saveAttempts = 0;
   let completed = false;
