@@ -9,6 +9,33 @@ it, or open a guided reflection you can pause and resume. If a familiar
 pattern shows up, give it a name in your own words. You can link it to the
 moment and describe a quality you want to bring to the next one.
 
+## Two ways to work with a disturbance
+
+**Stay with the feeling.** AWARE takes you through five steps: Acknowledge,
+Welcome, Accept, Replace, Experience.
+
+**Meet the part behind it.** In Internal Family Systems (IFS), a reaction is a
+trailhead. Follow it inward and there's usually a part of you behind it, working
+hard to protect you. Eight steps help you find that part, notice how you feel
+toward it, ask what it does for you and what it's afraid of, and thank it.
+
+Freedom Goblin remembers the parts you meet and the moments that led you to
+each one. It asks what a part would like to be called, offers a guess or two
+only if nothing comes, and leaves it unnamed if that's what fits. Tell it which
+way of working you prefer, and your assistant will still check how you're doing
+today before it suggests one.
+
+### What it won't do
+
+Freedom Goblin isn't a therapist, and neither is an assistant using it. Before
+your first parts reflection you'll see a short list of times to start with a
+trained therapist instead. Your answers aren't saved.
+
+Parts work here stays with the protectors. When a protector says it's guarding
+someone young and hurt, the reflection says thank you and stops. Meeting that
+part is for work with a trained therapist. If you're in danger now, contact your
+local emergency number or a crisis line.
+
 ## Open your local journal
 
 From the repository root with Node.js and npm installed:
@@ -42,3 +69,10 @@ work. [Read Britton's introduction to the Freedom Log](https://blog.scottbritton
 Each reflection walks through AWARE (Acknowledge, Welcome, Accept, Replace,
 Experience), adapted from the "Accept, Release and Replace" method in
 [Britton's article on releasing patterns](https://scottbritton.me/writing/how-to-release-and-transform-the-patterns-that-shape-your-reality/).
+
+Meeting a part is informed by Richard Schwartz's Internal Family Systems. The
+[IFS Institute's outline of the model](https://ifs-institute.com/resources/articles/internal-family-systems-model-outline)
+is a good place to read more. The questions follow the parts work practice in
+the APTITUDE course. [The decisions log](docs/decisions.md) lists the sources
+and the choices made here. Neither Britton, Schwartz nor the IFS Institute has
+endorsed Freedom Goblin.
