@@ -15,6 +15,13 @@ This checklist maps the product specification to observable verification. Result
 - [x] MCP discovery and representative calls pass through the official SDK stdio transport (`tests/mcp.test.ts`).
 - [x] Private text is absent from application logs, URLs, telemetry, and external requests.
 - [x] Attribution link was verified by HTTP fetch and displayed without claiming endorsement.
+- [x] Parts can be saved unnamed, linked to disturbances as trailheads, revised, exported and deleted without deleting a disturbance (`tests/parts.test.ts`).
+- [x] A name is invited with an open question first; declined, taken, repeated and role-word guesses are left out with a reason (`tests/naming.test.ts`).
+- [x] An IFS reflection is refused until the therapist list has been read, carries its notice, and ends at permission; its guidance covers every step and keeps its safety wording (`tests/ifs.test.ts`).
+- [x] Preferences and the moment choose between AWARE, IFS, resuming, asking and pausing in a fixed order, and store nothing about the moment (`tests/approach.test.ts`).
+- [x] The browser app covers the same path against the real API (`tests/parts-ui.test.tsx`, `tests/e2e/app.spec.ts`).
+- [x] Journals saved before each migration open unchanged (`tests/parts.test.ts`, `tests/ifs.test.ts`).
+- [x] The Dockerfile's read-only tool list matches the tools' own annotations (`tests/adapters.test.ts`).
 - [x] Final gate evidence is recorded below.
 
 ## Verification results
