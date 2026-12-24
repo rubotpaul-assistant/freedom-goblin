@@ -58,6 +58,39 @@ export interface Quality {
   created_at: string;
   updated_at: string;
 }
+export const partRoles = [
+  "protector",
+  "manager",
+  "firefighter",
+  "exile",
+] as const;
+export type PartRole = (typeof partRoles)[number];
+/** A part of the person, in their own words. It may not have a name yet. */
+export interface Part {
+  id: string;
+  name: string | null;
+  role: PartRole | null;
+  description: string | null;
+  body_location: string | null;
+  looks_like: string | null;
+  job: string | null;
+  fears: string | null;
+  wants_known: string | null;
+  notes: string | null;
+  status: EntityStatus;
+  created_at: string;
+  updated_at: string;
+}
+/** A disturbance that led the person to a part. */
+export interface Trailhead {
+  disturbance_id: string;
+  title: string | null;
+  occurred_at: string;
+  note: string | null;
+}
+export interface PartWithTrailheads extends Part {
+  trailheads: Trailhead[];
+}
 export interface Session {
   id: string;
   disturbance_id: string;
@@ -140,6 +173,29 @@ export const libraryCreate = z
     practices: nullableText,
   })
   .strict();
+const partContent = {
+  name: z.string().trim().min(1).max(200).nullable().optional(),
+  role: z.enum(partRoles).nullable().optional(),
+  description: nullableText,
+  body_location: nullableText,
+  looks_like: nullableText,
+  job: nullableText,
+  fears: nullableText,
+  wants_known: nullableText,
+  notes: nullableText,
+};
+export const partCreate = z
+  .object(partContent)
+  .strict()
+  .refine((value) => Object.values(value).some(Boolean), {
+    message: "Describe the part in at least one field; a name can wait",
+  });
+export const partPatch = z
+  .object({ ...partContent, status: z.enum(["active", "archived"]).optional() })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Change at least one field",
+  });
 export const sessionPatch = z
   .object({
     current_step: z.number().int().min(1).max(maxReflectionSteps).optional(),
@@ -171,6 +227,18 @@ export class DomainError extends Error {
   ) {
     super(message);
   }
+}
+
+/** Parse input, turning the first problem into a message a person can act on. */
+export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
+  const parsed = schema.safeParse(input);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0];
+  throw new DomainError(
+    "VALIDATION_ERROR",
+    issue?.message ?? "Check the fields and try again",
+    issue?.path.length ? String(issue.path[0]) : null,
+  );
 }
 
 export function requireOffsetTimestamp(value: string, field: string): string {

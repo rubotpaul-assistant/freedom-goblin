@@ -217,7 +217,7 @@ describe("FreedomService", () => {
     expect(updated.answers[0]).toBe("plainer");
     expect(
       db.prepare("SELECT version FROM migrations ORDER BY version").all(),
-    ).toEqual([{ version: 1 }, { version: 2 }]);
+    ).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }]);
   });
   it("preserves independently patched reflection fields", () => {
     const item = capture();

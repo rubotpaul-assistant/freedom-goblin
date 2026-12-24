@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { InjectOptions } from "light-my-request";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -10,6 +10,32 @@ import { createMcpServer } from "../src/mcp.js";
 import { applicationDataDir, createService } from "../src/runtime.js";
 import { buildApp } from "../src/server.js";
 import { FreedomService } from "../src/service.js";
+
+interface ToolAnswer {
+  ok: boolean;
+  // Each tool returns its own record, checked by the test that calls it.
+  data: Record<string, unknown> & { id: string; items: unknown[] };
+}
+
+/** An MCP client connected to a server over the given journal. */
+async function connect(service: FreedomService) {
+  const server = createMcpServer(service);
+  const client = new Client({ name: "adapter-test", version: "1.0.0" });
+  const [clientTransport, serverTransport] =
+    InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  return {
+    client,
+    call: async (name: string, args: Record<string, unknown>) =>
+      (await client.callTool({ name, arguments: args }))
+        .structuredContent as unknown as ToolAnswer,
+    close: async () => {
+      await client.close();
+      await server.close();
+    },
+  };
+}
 
 describe("application adapters", () => {
   let dir: string;
@@ -484,5 +510,56 @@ describe("application adapters", () => {
     });
     await client.close();
     await server.close();
+  });
+
+  it("keeps parts and their trailheads over MCP", async () => {
+    const { call, close } = await connect(service);
+    const item = service.createDisturbance(
+      { raw_note: "Missed the bus" },
+      "mcp-part-item",
+    ).record;
+
+    const { data: part } = await call("freedom_create_part", {
+      idempotency_key: "mcp-part",
+      job: "keeps me on time",
+    });
+    const ids = { disturbance_id: item.id, part_id: part.id };
+    await call("freedom_update_part", {
+      id: part.id,
+      patch: { name: "The Planner" },
+    });
+    await call("freedom_link_part", { ...ids, note: "tight jaw" });
+
+    expect(await call("freedom_get_part", { id: part.id })).toMatchObject({
+      ok: true,
+      data: {
+        name: "The Planner",
+        trailheads: [{ disturbance_id: item.id, note: "tight jaw" }],
+      },
+    });
+    expect((await call("freedom_list_parts", {})).data.items).toHaveLength(1);
+    expect(
+      (await call("freedom_list_disturbances", { part_id: part.id })).data
+        .items,
+    ).toHaveLength(1);
+    expect((await call("freedom_unlink_part", ids)).data).toEqual({
+      unlinked: true,
+    });
+    expect((await call("freedom_delete_part", { id: part.id })).ok).toBe(true);
+    await close();
+  });
+
+  it("lets read-only accounts call exactly the read-only tools", async () => {
+    const { client, close } = await connect(service);
+    const dockerfile = await readFile("Dockerfile", "utf8");
+    const allowed = /WORKSHOP_READ_TOOLS="([^"]+)"/.exec(dockerfile)![1]!;
+
+    const { tools } = await client.listTools();
+    const readOnly = tools
+      .filter((tool) => tool.annotations?.readOnlyHint)
+      .map((tool) => tool.name);
+
+    expect(allowed.split(",").sort()).toEqual(readOnly.sort());
+    await close();
   });
 });
