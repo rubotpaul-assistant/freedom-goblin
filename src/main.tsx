@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { api, ApiError, loadAll, messageOf } from "./client.js";
-import type { Disturbance, Pattern, Quality, Session } from "./domain.js";
+import { api, ApiError, loadAll, messageOf, send } from "./client.js";
+import type { Disturbance, Part, Pattern, Quality, Session } from "./domain.js";
 import {
   ApproachPreference,
   PartPicker,
@@ -61,6 +61,9 @@ export function App() {
   const saveQueue = useRef(Promise.resolve());
   const saveFailed = useRef(false);
   const unsaved = useRef<SessionEdits>({});
+  const newPart = useRef<{ name: string; idempotency_key: string } | null>(
+    null,
+  );
   const startPending = useRef(false);
   const captureAttempt = useRef<{ note: string; key: string } | null>(null);
   const [capturing, setCapturing] = useState(false);
@@ -140,6 +143,7 @@ export function App() {
       });
       saveFailed.current = false;
       unsaved.current = {};
+      newPart.current = null;
       setError("");
       sessionRef.current = started;
       setSession(started);
@@ -159,14 +163,27 @@ export function App() {
     sessionRef.current = { ...sessionRef.current, ...changes };
     setSession(sessionRef.current);
   };
+  /** Creates the part being added, then chooses it for this reflection. */
+  const addPending = async () => {
+    const adding = newPart.current;
+    if (!adding) return;
+    const { id } = await send<Part>("/parts", "POST", adding);
+    if (newPart.current !== adding) return;
+    newPart.current = null;
+    amend({ part_id: id });
+    unsaved.current = { ...unsaved.current, part_id: id };
+  };
   /** Sends every edit not yet saved, so one that failed goes out again. */
   const saveEdits = () => {
     saveQueue.current = saveQueue.current.then(async () => {
       const id = sessionRef.current?.id;
-      const sending = unsaved.current;
-      if (!id || !Object.keys(sending).length) return;
-      unsaved.current = {};
+      let sending: SessionEdits = {};
+      if (!id) return;
       try {
+        await addPending();
+        sending = unsaved.current;
+        unsaved.current = {};
+        if (!Object.keys(sending).length) return;
         const { caution } = await api<Session>(`/sessions/${id}`, {
           method: "PATCH",
           body: JSON.stringify(sending),
@@ -184,6 +201,14 @@ export function App() {
   const edit = (changes: SessionEdits) => {
     amend(changes);
     unsaved.current = { ...unsaved.current, ...changes };
+    saveEdits();
+  };
+  const choosePart = (part_id: string | null) => {
+    newPart.current = null;
+    edit({ part_id });
+  };
+  const addPart = (name: string) => {
+    newPart.current = { name, idempotency_key: crypto.randomUUID() };
     saveEdits();
   };
   const save = (step: number, value: string) => {
@@ -519,7 +544,8 @@ export function App() {
                 {session.framework === "ifs" && (
                   <PartPicker
                     value={session.part_id}
-                    onChoose={(partId) => edit({ part_id: partId })}
+                    onChoose={choosePart}
+                    onAdd={addPart}
                     onError={setError}
                   />
                 )}
@@ -534,6 +560,7 @@ export function App() {
                         onClick={() => {
                           saveFailed.current = false;
                           unsaved.current = {};
+                          newPart.current = null;
                           sessionRef.current = null;
                           setSession(null);
                           setError("");

@@ -83,9 +83,11 @@ it("shows the therapist list first, then meets and adds a part", async () => {
       item.record.id,
     ),
   );
-  expect(
-    (screen.getByLabelText("A part you know") as HTMLSelectElement).value,
-  ).toBe(part!.id);
+  await waitFor(() =>
+    expect(
+      (screen.getByLabelText("A part you know") as HTMLSelectElement).value,
+    ).toBe(part!.id),
+  );
 
   type("A part you know", "");
   await waitFor(() =>
@@ -143,12 +145,6 @@ it("holds on to a chosen part until it is saved", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Reflection edits have not been saved. Try again",
   );
-  type("Or someone new", "Clock");
-  fireEvent.click(await button("Add this part"));
-  await waitFor(() =>
-    expect(screen.getByRole("alert").textContent).toBe("Try again"),
-  );
-
   fireEvent.click(await button("Complete reflection"));
   await waitFor(() =>
     expect(service.listSessions().items[0]?.completed_at).toBeNull(),
@@ -166,6 +162,31 @@ it("holds on to a chosen part until it is saved", async () => {
   await waitFor(() =>
     expect(service.listSessions().items[0]?.completed_at).toBeTruthy(),
   );
+});
+
+it("finishes adding a part before it completes the reflection", async () => {
+  service.createDisturbance({ title: "Missed the bus" }, "a");
+  render(<App />);
+  fireEvent.click(await button("Meet the part behind this"));
+  fireEvent.click(await button("None of these is true, begin"));
+
+  await screen.findByLabelText("Or someone new");
+  refuse = (path, method) => method === "POST" && path.endsWith("/parts");
+  type("Or someone new", "The Timekeeper");
+  fireEvent.click(await button("Add this part"));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Reflection edits have not been saved. Try again",
+  );
+  refuse = () => false;
+  fireEvent.click(await button("Retry save"));
+  fireEvent.click(await button("Complete reflection"));
+
+  await waitFor(() =>
+    expect(service.listSessions().items[0]?.completed_at).toBeTruthy(),
+  );
+  const { items } = service.parts.list();
+  expect(items.map((part) => part.name)).toEqual(["The Timekeeper"]);
+  expect(service.listSessions().items[0]?.part_id).toBe(items[0]!.id);
 });
 
 it("explains why an open AWARE reflection can't become an IFS one", async () => {

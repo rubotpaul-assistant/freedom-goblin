@@ -173,27 +173,20 @@ export function Parts({ onError }: { onError: OnError }) {
 export function PartPicker({
   value,
   onChoose,
+  onAdd,
   onError,
 }: {
   value: string | null;
   onChoose: (partId: string | null) => void;
+  onAdd: (name: string) => void;
   onError: OnError;
 }) {
   const { parts, reload } = useParts(onError);
   const [adding, setAdding] = useState("");
-  const add = async () => {
-    try {
-      const part = await send<Part>("/parts", "POST", {
-        name: adding,
-        idempotency_key: crypto.randomUUID(),
-      });
-      setAdding("");
-      await reload();
-      onChoose(part.id);
-    } catch (reason) {
-      onError(messageOf(reason));
-    }
-  };
+  const known = !value || parts.some((part) => part.id === value);
+  useEffect(() => {
+    if (!known) void reload();
+  }, [known, reload]);
   return (
     <fieldset>
       <legend>Who did you meet?</legend>
@@ -225,7 +218,10 @@ export function PartPicker({
       <button
         type="button"
         disabled={!adding.trim()}
-        onClick={() => void add()}
+        onClick={() => {
+          onAdd(adding);
+          setAdding("");
+        }}
       >
         Add this part
       </button>
