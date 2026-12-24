@@ -29,6 +29,9 @@ type InboxFilters = {
   patternId: string;
   includeSnoozed: boolean;
 };
+type SessionEdits = Partial<
+  Pick<Session, "answers" | "current_step" | "part_id">
+>;
 const emptyFilters: InboxFilters = {
   status: "",
   intensity: "",
@@ -57,6 +60,7 @@ export function App() {
   const sessionRef = useRef<Session | null>(null);
   const saveQueue = useRef(Promise.resolve());
   const saveFailed = useRef(false);
+  const unsaved = useRef<SessionEdits>({});
   const startPending = useRef(false);
   const captureAttempt = useRef<{ note: string; key: string } | null>(null);
   const [capturing, setCapturing] = useState(false);
@@ -135,6 +139,7 @@ export function App() {
         }),
       });
       saveFailed.current = false;
+      unsaved.current = {};
       setError("");
       sessionRef.current = started;
       setSession(started);
@@ -149,50 +154,44 @@ export function App() {
       setStartingReflection(false);
     }
   };
-  const persist = (draft: Session) => {
-    sessionRef.current = draft;
-    setSession(draft);
-    const { answers, current_step } = draft;
+  const amend = (changes: Partial<Session>) => {
+    if (!sessionRef.current) return;
+    sessionRef.current = { ...sessionRef.current, ...changes };
+    setSession(sessionRef.current);
+  };
+  /** Sends every edit not yet saved, so one that failed goes out again. */
+  const saveEdits = () => {
     saveQueue.current = saveQueue.current.then(async () => {
+      const id = sessionRef.current?.id;
+      const sending = unsaved.current;
+      if (!id || !Object.keys(sending).length) return;
+      unsaved.current = {};
       try {
-        await api(`/sessions/${draft.id}`, {
+        const { caution } = await api<Session>(`/sessions/${id}`, {
           method: "PATCH",
-          body: JSON.stringify({ answers, current_step }),
+          body: JSON.stringify(sending),
         });
+        amend({ caution });
         saveFailed.current = false;
         setError("");
       } catch (reason) {
+        unsaved.current = { ...sending, ...unsaved.current };
         saveFailed.current = true;
         setError(`Reflection edits have not been saved. ${messageOf(reason)}`);
       }
     });
+  };
+  const edit = (changes: SessionEdits) => {
+    amend(changes);
+    unsaved.current = { ...unsaved.current, ...changes };
+    saveEdits();
   };
   const save = (step: number, value: string) => {
     const current = sessionRef.current;
     if (!current || (current.answers[step - 1] ?? "") === value) return;
     const answers = [...current.answers];
     answers[step - 1] = value || null;
-    const last = answers.length;
-    persist({ ...current, answers, current_step: Math.min(last, step + 1) });
-  };
-  const amend = (changes: Partial<Session>) => {
-    if (!sessionRef.current) return;
-    sessionRef.current = { ...sessionRef.current, ...changes };
-    setSession(sessionRef.current);
-  };
-  const meetPart = (id: string, part_id: string | null) => {
-    amend({ part_id });
-    saveQueue.current = saveQueue.current.then(async () => {
-      try {
-        const { caution } = await api<Session>(`/sessions/${id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ part_id }),
-        });
-        amend({ caution });
-      } catch (reason) {
-        setError(`The part you chose was not saved. ${messageOf(reason)}`);
-      }
-    });
+    edit({ answers, current_step: Math.min(answers.length, step + 1) });
   };
   const navigate = async (destination: Tab) => {
     if (tab === "reflection" && session) {
@@ -520,7 +519,7 @@ export function App() {
                 {session.framework === "ifs" && (
                   <PartPicker
                     value={session.part_id}
-                    onChoose={(partId) => meetPart(session.id, partId)}
+                    onChoose={(partId) => edit({ part_id: partId })}
                     onError={setError}
                   />
                 )}
@@ -530,12 +529,11 @@ export function App() {
                   </button>
                   {saveFailed.current && (
                     <>
-                      <button onClick={() => persist(session)}>
-                        Retry save
-                      </button>
+                      <button onClick={saveEdits}>Retry save</button>
                       <button
                         onClick={() => {
                           saveFailed.current = false;
+                          unsaved.current = {};
                           sessionRef.current = null;
                           setSession(null);
                           setError("");

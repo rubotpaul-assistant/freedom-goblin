@@ -130,7 +130,7 @@ it("warns as soon as the chosen part is an exile, and only then", async () => {
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });
 
-it("says when a chosen part could not be saved", async () => {
+it("holds on to a chosen part until it is saved", async () => {
   service.createDisturbance({ title: "Missed the bus" }, "a");
   const part = service.parts.create({ name: "The Timekeeper" });
   render(<App />);
@@ -141,12 +141,30 @@ it("says when a chosen part could not be saved", async () => {
   refuse = (path, method) => method === "PATCH" || path.endsWith("/parts");
   type("A part you know", part.id);
   expect((await screen.findByRole("alert")).textContent).toBe(
-    "The part you chose was not saved. Try again",
+    "Reflection edits have not been saved. Try again",
   );
   type("Or someone new", "Clock");
   fireEvent.click(await button("Add this part"));
   await waitFor(() =>
     expect(screen.getByRole("alert").textContent).toBe("Try again"),
+  );
+
+  fireEvent.click(await button("Complete reflection"));
+  await waitFor(() =>
+    expect(service.listSessions().items[0]?.completed_at).toBeNull(),
+  );
+  refuse = () => false;
+  type(/^1. Arrive/, "Settled");
+  fireEvent.blur(screen.getByLabelText(/^1. Arrive/));
+  await waitFor(() =>
+    expect(service.listSessions().items[0]).toMatchObject({
+      part_id: part.id,
+      answers: ["Settled", null, null, null, null, null, null, null],
+    }),
+  );
+  fireEvent.click(await button("Complete reflection"));
+  await waitFor(() =>
+    expect(service.listSessions().items[0]?.completed_at).toBeTruthy(),
   );
 });
 
