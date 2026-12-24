@@ -533,7 +533,8 @@ export class FreedomService {
    *
    * Finishing a reflection records its own time. Closing doesn't: the time is
    * the moment's last change, and only while it is still closed and no edit has
-   * come after. Otherwise it is null, and the moment comes last.
+   * come after. Otherwise it is the last finished reflection, if there was one,
+   * or null, and then the moment comes last.
    */
   completedMoments(): CompletedMoment[] {
     return this.db
@@ -546,8 +547,8 @@ export class FreedomService {
           SELECT entity_id,MAX(changed_at) AS last FROM revisions WHERE entity_type='disturbance' GROUP BY entity_id
         ), moments AS (
           SELECT id,title,updated_at,CASE
-            WHEN outcome='integrated' THEN reflections.last
-            WHEN status='closed' AND (edits.last IS NULL OR edits.last < updated_at) THEN updated_at
+            WHEN outcome='closed' AND status='closed' AND (edits.last IS NULL OR edits.last < updated_at) THEN updated_at
+            ELSE reflections.last
           END AS at
           FROM completed
           LEFT JOIN reflections ON disturbance_id=id

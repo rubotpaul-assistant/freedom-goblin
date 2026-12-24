@@ -151,6 +151,15 @@ it("gives no date for a closed moment whose closing time was written over", asyn
   ]);
 });
 
+it("falls back to the finished reflection when a closing time was written over", async () => {
+  const id = at("2026-11-02T09:00:00Z", () => integrate(note("Both")));
+  at("2026-11-10T09:00:00Z", () => service.transition(id, "ready"));
+  at("2026-11-11T09:00:00Z", () => service.close(id));
+  expect(await moments()).toEqual([["Both", "2026-11-11T09:00:00.000Z"]]);
+  at("2026-11-12T09:00:00Z", () => service.transition(id, "archived"));
+  expect(await moments()).toEqual([["Both", "2026-11-02T09:00:00.000Z"]]);
+});
+
 it("covers exactly the 365 days up to now", async () => {
   at("2025-12-08T19:59:59.999Z", () => {
     integrate(note("Just before that"));
