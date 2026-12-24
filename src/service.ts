@@ -14,6 +14,7 @@ import {
   disturbanceCreate,
   disturbancePatch,
   libraryCreate,
+  parseInput,
   requireOffsetTimestamp,
   sessionPatch,
   type Attachment,
@@ -27,12 +28,22 @@ import {
 import { PartLibrary, partFromRow } from "./parts.js";
 import {
   currentFramework,
+  exileCaution,
+  frameworkNames,
+  partsWorkNotice,
   stepsFor,
+  whenToSeeATherapist,
   type ReflectionFramework,
+  type StartableFramework,
 } from "./reflection.js";
 
 type Row = Record<string, unknown>;
 type Clock = () => Date;
+export interface StartOptions {
+  framework?: StartableFramework | undefined;
+  /** The person has read when to see a therapist instead. */
+  partsWorkReviewed?: boolean | undefined;
+}
 const textFields = [
   "name",
   "description",
@@ -134,6 +145,11 @@ export class FreedomService {
       ...(row as unknown as Session),
       framework,
       steps: stepsFor(framework),
+      notice: framework === "ifs" ? partsWorkNotice : null,
+      caution:
+        row.part_id && this.parts.isExile(String(row.part_id))
+          ? exileCaution
+          : null,
       current_step: Number(row.current_step),
       answers: JSON.parse(String(row.answers)) as Array<string | null>,
     };
@@ -520,12 +536,44 @@ export class FreedomService {
       );
     return { id, deleted: true };
   }
-  startSession(disturbanceId: string, idempotencyKey?: string): Session {
+  /** An IFS reflection starts only once its safety list has been read. */
+  private requirePartsWorkReview(reviewed: boolean): void {
+    if (
+      reviewed ||
+      this.db.prepare("SELECT 1 FROM sessions WHERE framework='ifs'").get()
+    )
+      return;
+    throw new DomainError(
+      "CONFLICT",
+      `Before a first IFS reflection, share this list. If any of it is true, start with a trained therapist instead: ${whenToSeeATherapist.join(" ")} Don't ask which, and don't record an answer. If none of it applies, start again with parts_work_reviewed set to true.`,
+      "parts_work_reviewed",
+    );
+  }
+  private resumeDraft(draft: Session, wanted?: StartableFramework): Session {
+    if (wanted && wanted !== draft.framework)
+      throw new DomainError(
+        "CONFLICT",
+        `This disturbance already has an open ${frameworkNames[draft.framework]} reflection. Resume it, or set it aside before starting an ${frameworkNames[wanted]} one.`,
+        "framework",
+      );
+    return draft;
+  }
+  startSession(
+    disturbanceId: string,
+    idempotencyKey?: string,
+    options: StartOptions = {},
+  ): Session {
+    const framework = options.framework ?? currentFramework;
+    const payload = options.framework
+      ? { disturbanceId, framework }
+      : { disturbanceId };
     const start = this.db.transaction(() => {
       if (idempotencyKey) {
-        const replay = this.getReplay("start_repatterning", idempotencyKey, {
-          disturbanceId,
-        });
+        const replay = this.getReplay(
+          "start_repatterning",
+          idempotencyKey,
+          payload,
+        );
         if (replay) return this.getSession(replay.entityId);
       }
       const disturbance = this.getDisturbance(disturbanceId);
@@ -536,12 +584,15 @@ export class FreedomService {
           )
           .get(disturbanceId) as Row | undefined;
         if (row) {
-          const resumed = this.session(row);
+          const resumed = this.resumeDraft(
+            this.session(row),
+            options.framework,
+          );
           if (idempotencyKey)
             this.receipt(
               "start_repatterning",
               idempotencyKey,
-              { disturbanceId },
+              payload,
               "session",
               resumed.id,
             );
@@ -553,9 +604,11 @@ export class FreedomService {
           "CONFLICT",
           "This disturbance is not available to start a reflection",
         );
+      if (framework === "ifs")
+        this.requirePartsWorkReview(options.partsWorkReviewed ?? false);
       const now = this.now(),
         id = randomUUID();
-      const blankAnswers = stepsFor(currentFramework).map(() => null);
+      const blankAnswers = stepsFor(framework).map(() => null);
       this.db
         .prepare(
           "INSERT INTO sessions(id,disturbance_id,started_at,completed_at,current_step,answers,desired_action,status,created_at,updated_at,framework) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -571,7 +624,7 @@ export class FreedomService {
           "draft",
           now,
           now,
-          currentFramework,
+          framework,
         );
       this.db
         .prepare(
@@ -582,7 +635,7 @@ export class FreedomService {
         this.receipt(
           "start_repatterning",
           idempotencyKey,
-          { disturbanceId },
+          payload,
           "session",
           id,
         );
@@ -598,7 +651,7 @@ export class FreedomService {
     return this.session(row);
   }
   updateSession(id: string, input: unknown): Session {
-    const parsed = sessionPatch.parse(input);
+    const parsed = parseInput(sessionPatch, input);
     const update = this.db.transaction(() => {
       const current = this.getSession(id);
       if (current.status !== "draft")
@@ -607,21 +660,33 @@ export class FreedomService {
           "Only a draft reflection can be edited",
         );
       this.checkStepShape(current, parsed);
+      if (parsed.part_id) this.meetPart(current, parsed.part_id);
       const next = { ...current, ...parsed, updated_at: this.now() };
       this.db
         .prepare(
-          "UPDATE sessions SET current_step=?,answers=?,desired_action=?,updated_at=? WHERE id=?",
+          "UPDATE sessions SET current_step=?,answers=?,desired_action=?,part_id=?,updated_at=? WHERE id=?",
         )
         .run(
           next.current_step,
           JSON.stringify(next.answers),
           next.desired_action,
+          next.part_id,
           next.updated_at,
           id,
         );
       return this.getSession(id);
     });
     return update.immediate();
+  }
+  /** Meeting a part marks the disturbance as a trailhead to it. */
+  private meetPart(current: Session, partId: string): void {
+    if (current.framework !== "ifs")
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        "Only an IFS reflection can hold a part. Use a trailhead link instead",
+        "part_id",
+      );
+    this.parts.markTrailhead(current.disturbance_id, partId);
   }
   private checkStepShape(
     current: Session,

@@ -73,6 +73,9 @@ export const instructions = [
   "disturbance is a moment that bothered someone, kept in their own",
   "words. A repatterning is a guided reflection on one disturbance",
   "that can be paused and resumed; the session lists its steps.",
-  "Patterns and qualities are named by the person and linked only",
-  "when they ask. Unfinished items are waiting, not overdue.",
+  "It can follow AWARE, or treat the disturbance as a trailhead, in the",
+  "Internal Family Systems sense, and meet the part behind it. Parts,",
+  "patterns and qualities are named by the person and linked only when",
+  "they make the connection. Unfinished items are waiting, not overdue.",
+  "Freedom Goblin is not a therapist, and neither are you while using it.",
 ].join(" ");

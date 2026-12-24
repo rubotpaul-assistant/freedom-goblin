@@ -468,6 +468,12 @@ export function App() {
               <p>Select a disturbance from the inbox to begin.</p>
             ) : (
               <React.Fragment key={session.id}>
+                {session.notice && <p className="notice">{session.notice}</p>}
+                {session.caution && (
+                  <p className="error" role="alert">
+                    {session.caution}
+                  </p>
+                )}
                 <p>{stepHeading(session)}</p>
                 {stepsFor(session.framework).map((step, i) => (
                   <div
