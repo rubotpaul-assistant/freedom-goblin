@@ -21,11 +21,20 @@ import {
   type Disturbance,
   type Mutation,
   type Page,
+  type Part,
   type Pattern,
+  type Preferences,
   type Quality,
   type Session,
 } from "./domain.js";
+import {
+  approachOptions,
+  suggestApproach,
+  type Approach,
+  type Moment,
+} from "./approach.js";
 import { PartLibrary, partFromRow } from "./parts.js";
+import { PreferenceStore } from "./preferences.js";
 import {
   currentFramework,
   exileCaution,
@@ -39,6 +48,14 @@ import {
 
 type Row = Record<string, unknown>;
 type Clock = () => Date;
+export interface ApproachAdvice extends Approach {
+  open_reflection: { id: string; framework: ReflectionFramework } | null;
+  linked_parts: Array<Pick<Part, "id" | "name">>;
+  preferences: Preferences;
+  options: typeof approachOptions;
+  /** When to see a therapist instead, until a first IFS reflection. */
+  read_before_first_ifs: typeof whenToSeeATherapist | null;
+}
 export interface StartOptions {
   framework?: StartableFramework | undefined;
   /** The person has read when to see a therapist instead. */
@@ -70,6 +87,7 @@ const textFields = [
 
 export class FreedomService {
   readonly parts: PartLibrary;
+  readonly preferences: PreferenceStore;
   constructor(
     private readonly db: Sqlite,
     private readonly dataDir: string,
@@ -77,6 +95,7 @@ export class FreedomService {
   ) {
     mkdirSync(join(dataDir, "attachments"), { recursive: true, mode: 0o700 });
     mkdirSync(join(dataDir, "exports"), { recursive: true, mode: 0o700 });
+    this.preferences = new PreferenceStore(db, () => this.now());
     this.parts = new PartLibrary(db, {
       now: () => this.now(),
       replay: (operation, key, payload) =>
@@ -84,6 +103,7 @@ export class FreedomService {
       receipt: (...args) => this.receipt(...args),
       revise: (...args) => this.revise(...args),
       requireDisturbance: (id) => void this.getDisturbance(id),
+      offersNames: () => this.preferences.get().naming === "offer",
     });
   }
   private now(): string {
@@ -536,13 +556,43 @@ export class FreedomService {
       );
     return { id, deleted: true };
   }
+  private hasDonePartsWork(): boolean {
+    return Boolean(
+      this.db.prepare("SELECT 1 FROM sessions WHERE framework='ifs'").get(),
+    );
+  }
+  private openDraft(disturbanceId: string): Session | null {
+    const row = this.db
+      .prepare(
+        "SELECT * FROM sessions WHERE disturbance_id=? AND status='draft'",
+      )
+      .get(disturbanceId) as Row | undefined;
+    return row ? this.session(row) : null;
+  }
+  /** Weigh saved preferences against the moment. Stores nothing. */
+  suggestApproach(disturbanceId: string, moment: Moment = {}): ApproachAdvice {
+    const disturbance = this.getDisturbance(disturbanceId);
+    const draft = this.openDraft(disturbanceId);
+    const facts = {
+      disturbance,
+      openReflection: draft && { id: draft.id, framework: draft.framework },
+      linkedParts: this.parts.behind(disturbanceId),
+      preferences: this.preferences.get(),
+    };
+    return {
+      ...suggestApproach(facts, moment),
+      open_reflection: facts.openReflection,
+      linked_parts: facts.linkedParts,
+      preferences: facts.preferences,
+      options: approachOptions,
+      read_before_first_ifs: this.hasDonePartsWork()
+        ? null
+        : whenToSeeATherapist,
+    };
+  }
   /** An IFS reflection starts only once its safety list has been read. */
   private requirePartsWorkReview(reviewed: boolean): void {
-    if (
-      reviewed ||
-      this.db.prepare("SELECT 1 FROM sessions WHERE framework='ifs'").get()
-    )
-      return;
+    if (reviewed || this.hasDonePartsWork()) return;
     throw new DomainError(
       "CONFLICT",
       `Before a first IFS reflection, share this list. If any of it is true, start with a trained therapist instead: ${whenToSeeATherapist.join(" ")} Don't ask which, and don't record an answer. If none of it applies, start again with parts_work_reviewed set to true.`,
@@ -558,12 +608,16 @@ export class FreedomService {
       );
     return draft;
   }
+  private preferredFramework(): StartableFramework {
+    const { approach } = this.preferences.get();
+    return approach === "ask" ? currentFramework : approach;
+  }
   startSession(
     disturbanceId: string,
     idempotencyKey?: string,
     options: StartOptions = {},
   ): Session {
-    const framework = options.framework ?? currentFramework;
+    const framework = options.framework ?? this.preferredFramework();
     const payload = options.framework
       ? { disturbanceId, framework }
       : { disturbanceId };
@@ -578,16 +632,9 @@ export class FreedomService {
       }
       const disturbance = this.getDisturbance(disturbanceId);
       if (disturbance.status === "in_repatterning") {
-        const row = this.db
-          .prepare(
-            "SELECT * FROM sessions WHERE disturbance_id=? AND status='draft'",
-          )
-          .get(disturbanceId) as Row | undefined;
-        if (row) {
-          const resumed = this.resumeDraft(
-            this.session(row),
-            options.framework,
-          );
+        const draft = this.openDraft(disturbanceId);
+        if (draft) {
+          const resumed = this.resumeDraft(draft, options.framework);
           if (idempotencyKey)
             this.receipt(
               "start_repatterning",
@@ -1210,6 +1257,7 @@ export class FreedomService {
       disturbance_parts: this.db
         .prepare("SELECT * FROM disturbance_parts")
         .all() as Row[],
+      preferences: this.db.prepare("SELECT * FROM preferences").all() as Row[],
     }))();
   }
   private jsonExport(snapshot: ReturnType<FreedomService["exportSnapshot"]>) {
@@ -1219,6 +1267,7 @@ export class FreedomService {
       patterns: snapshot.patterns,
       qualities: snapshot.qualities,
       parts: snapshot.parts.map(partFromRow),
+      preferences: this.preferences.get(),
       sessions: snapshot.sessions.map((row) => this.session(row)),
       attachments: snapshot.attachments,
       relationships: {
@@ -1312,6 +1361,7 @@ export class FreedomService {
         "patterns",
         "qualities",
         "parts",
+        "preferences",
         "idempotency",
       ])
         this.db.exec(`DELETE FROM ${table}`);

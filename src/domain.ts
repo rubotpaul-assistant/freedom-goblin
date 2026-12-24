@@ -93,6 +93,20 @@ export interface Trailhead {
 export interface PartWithTrailheads extends Part {
   trailheads: Trailhead[];
 }
+export const approachPreferences = ["ask", "aware", "ifs"] as const;
+export const namingPreferences = ["offer", "open"] as const;
+export const partSenses = ["body", "image", "voice", "words"] as const;
+/** How this person likes to work, as they have said themselves. */
+export interface Preferences {
+  approach: (typeof approachPreferences)[number];
+  /** Offer guesses at a part's name, or only ask openly. */
+  naming: (typeof namingPreferences)[number];
+  /** How parts tend to show up for them. */
+  parts_show_up_as: (typeof partSenses)[number] | null;
+  /** What helps and what to avoid, in their words. */
+  notes: string | null;
+  updated_at: string | null;
+}
 export interface Session {
   id: string;
   disturbance_id: string;
@@ -203,6 +217,17 @@ export const partPatch = z
   .strict()
   .refine((value) => Object.keys(value).length > 0, {
     message: "Change at least one field",
+  });
+export const preferencesPatch = z
+  .object({
+    approach: z.enum(approachPreferences).optional(),
+    naming: z.enum(namingPreferences).optional(),
+    parts_show_up_as: z.enum(partSenses).nullable().optional(),
+    notes: z.string().max(2_000).nullable().optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Change at least one preference",
   });
 export const partNames = z.array(z.string().trim().min(1).max(200)).max(20);
 export const sessionPatch = z

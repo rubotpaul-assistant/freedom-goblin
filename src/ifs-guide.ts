@@ -1,4 +1,4 @@
-import type { Session } from "./domain.js";
+import type { Preferences, Session } from "./domain.js";
 
 /**
  * Guidance for the assistant that runs an IFS-informed reflection.
@@ -28,6 +28,7 @@ const running = `HOW TO RUN IT
 - A picture is not required. A tight chest, a tone of voice, an urge, a phrase or a blank fog can be how a part shows up.
 - Save answers in their words with freedom_update_repatterning as you go.
 - When a part becomes clear, look through freedom_list_parts and ask if it is someone they have met. If not, offer to save it with freedom_create_part. Set part_id on the reflection either way, which marks this disturbance as a trailhead to it. Use freedom_invite_part_name for a name.
+- Fit the questions to their saved preferences: how parts tend to show up for them, whether they like guesses at names, and what they have said helps. What they say today comes first.
 - Notice how they are at every turn. More curious: go on. Tired or short of time: go to the closing step. Flooded or far away: stop.`;
 
 const shifts = `WHEN THINGS SHIFT
@@ -158,6 +159,8 @@ export interface IfsGuide {
   /** The whole prompt, sent when a reflection starts or is resumed. */
   prompt?: string;
   current_step: StepNotes;
+  /** What they have said works for them. Fit the questions to it. */
+  preferences: Pick<Preferences, "naming" | "parts_show_up_as" | "notes">;
 }
 
 /**
@@ -166,12 +169,17 @@ export interface IfsGuide {
  * Starting or resuming sends the whole prompt. Saving sends only the notes for
  * the step the person is on, which keeps the reply short.
  */
-export function guideFor(session: Session, whole: boolean): IfsGuide | null {
+export function guideFor(
+  session: Session,
+  { naming, parts_show_up_as, notes }: Preferences,
+  whole: boolean,
+): IfsGuide | null {
   if (session.framework !== "ifs") return null;
   return {
     about:
       "How to run this reflection, for the assistant. Follow it; don't read it out.",
     ...(whole ? { prompt: ifsPrompt } : {}),
     current_step: stepNotes[session.current_step - 1]!,
+    preferences: { naming, parts_show_up_as, notes },
   };
 }

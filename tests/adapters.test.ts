@@ -653,4 +653,21 @@ describe("application adapters", () => {
       await app.close();
     }
   });
+
+  it("reads preferences and suggests an approach over MCP", async () => {
+    const { call, close } = await connect(service);
+    const item = service.createDisturbance({ title: "Bus" }, "mcp-ask").record;
+
+    const saved = await call("freedom_update_preferences", { approach: "ifs" });
+    expect(saved.data.approach).toBe("ifs");
+    expect((await call("freedom_get_preferences", {})).data).toEqual(
+      saved.data,
+    );
+    const advice = await call("freedom_suggest_approach", {
+      disturbance_id: item.id,
+      wants: "aware",
+    });
+    expect(advice.data.suggestion).toBe("aware");
+    await close();
+  });
 });

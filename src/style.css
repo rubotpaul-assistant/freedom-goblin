@@ -114,6 +114,25 @@ select {
 textarea {
   min-height: 8rem;
 }
+textarea.short {
+  min-height: 4rem;
+}
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 0 1rem 1rem;
+  margin: 1rem 0;
+}
+legend {
+  font-weight: 650;
+  padding: 0 0.4rem;
+}
+dt {
+  font-weight: 650;
+}
+dd {
+  margin: 0 0 0.7rem;
+}
 .notice {
   border-left: 0.3rem solid var(--teal);
   padding: 0.5rem 1rem;

@@ -3,7 +3,14 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
-import { DomainError, partRoles, type Session } from "./domain.js";
+import {
+  approachPreferences,
+  DomainError,
+  namingPreferences,
+  partRoles,
+  partSenses,
+  type Session,
+} from "./domain.js";
 import { identity, instructions } from "./identity.js";
 import { guideFor } from "./ifs-guide.js";
 import {
@@ -62,7 +69,7 @@ export function createMcpServer(service: FreedomService = createService()) {
   const awareSteps = describeSteps(reflectionSteps.aware);
   /** Add the guidance an IFS reflection needs; the whole of it, or one step. */
   const guided = (session: Session, whole: boolean) => {
-    const guide = guideFor(session, whole);
+    const guide = guideFor(session, service.preferences.get(), whole);
     return guide ? { ...session, guide } : session;
   };
   server.registerTool(
@@ -476,10 +483,57 @@ export function createMcpServer(service: FreedomService = createService()) {
       }),
   );
   server.registerTool(
+    "freedom_suggest_approach",
+    {
+      title: "Suggest how to work with it",
+      description:
+        "Before starting a reflection, weigh the person's saved preference against how they are right now and get a suggestion with its reason: aware, ifs, resume, ask or pause. Pass only what they have shown or said in this conversation: overwhelmed, the framework they asked for (wants), or that they are speaking of a part of themselves (notices_a_part). It is a suggestion; they decide. Nothing you pass is stored.",
+      inputSchema: {
+        disturbance_id: id,
+        overwhelmed: z.boolean().optional(),
+        wants: z.enum(startableFrameworks).optional(),
+        notices_a_part: z.boolean().optional(),
+      },
+      annotations: read,
+    },
+    (a) =>
+      run(() => {
+        const { disturbance_id, ...moment } = a;
+        return service.suggestApproach(disturbance_id, moment);
+      }),
+  );
+  server.registerTool(
+    "freedom_get_preferences",
+    {
+      title: "Read preferences",
+      description:
+        "Get how this person likes to work: approach (ask, aware or ifs), whether to offer guesses at a part's name, how parts tend to show up for them, and their own notes on what helps.",
+      inputSchema: {},
+      annotations: read,
+    },
+    () => run(() => service.preferences.get()),
+  );
+  server.registerTool(
+    "freedom_update_preferences",
+    {
+      title: "Change preferences",
+      description:
+        "Save a preference the person has stated. If you notice a habit, ask whether they want it saved; never save it on your own. Keep health details out of notes.",
+      inputSchema: {
+        approach: z.enum(approachPreferences).optional(),
+        naming: z.enum(namingPreferences).optional(),
+        parts_show_up_as: z.enum(partSenses).nullable().optional(),
+        notes: z.string().max(2_000).nullable().optional(),
+      },
+      annotations: write,
+    },
+    (a) => run(() => service.preferences.update(a)),
+  );
+  server.registerTool(
     "freedom_start_repatterning",
     {
       title: "Start a reflection",
-      description: `Start or reuse the one draft reflection for a disturbance. Two frameworks are available. aware, the default, has five steps with one nullable answer each: ${awareSteps} ifs treats the disturbance as a trailhead and follows it to the part behind it, in eight IFS-informed steps that stay with protective parts. The returned session lists its framework and steps. An IFS session also returns a notice to say first and a guide on how to run it: follow the guide. This isn't therapy, and you are not a therapist. Before a first IFS reflection the person reads a short list of times to see a therapist instead; set parts_work_reviewed only once they have.`,
+      description: `Start or reuse the one draft reflection for a disturbance. Two frameworks are available; use freedom_suggest_approach if you are unsure which. Left out, it follows their saved preference and otherwise aware. aware has five steps with one nullable answer each: ${awareSteps} ifs treats the disturbance as a trailhead and follows it to the part behind it, in eight IFS-informed steps that stay with protective parts. The returned session lists its framework and steps. An IFS session also returns a notice to say first and a guide on how to run it: follow the guide. This isn't therapy, and you are not a therapist. Before a first IFS reflection the person reads a short list of times to see a therapist instead; set parts_work_reviewed only once they have.`,
       inputSchema: {
         disturbance_id: id,
         idempotency_key: key,

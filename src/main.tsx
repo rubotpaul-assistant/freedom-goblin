@@ -1,12 +1,20 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { Disturbance, Pattern, Quality, Session } from "./domain.js";
-import { stepsFor } from "./reflection.js";
+import { api, ApiError, loadAll, messageOf, send } from "./client.js";
+import type { Disturbance, Part, Pattern, Quality, Session } from "./domain.js";
+import {
+  ApproachPreference,
+  PartPicker,
+  Parts,
+  TherapistCheck,
+} from "./parts-ui.js";
+import { stepsFor, type StartableFramework } from "./reflection.js";
 import "./style.css";
 type Tab =
   | "inbox"
   | "capture"
   | "reflection"
+  | "parts"
   | "patterns"
   | "qualities"
   | "history"
@@ -21,6 +29,9 @@ type InboxFilters = {
   patternId: string;
   includeSnoozed: boolean;
 };
+type SessionEdits = Partial<
+  Pick<Session, "answers" | "current_step" | "part_id">
+>;
 const emptyFilters: InboxFilters = {
   status: "",
   intensity: "",
@@ -34,23 +45,6 @@ function stepHeading(session: Session) {
   const total = stepsFor(session.framework).length;
   return `Step ${session.current_step} of ${total}. Every answer is optional.`;
 }
-async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const request: RequestInit = { ...options };
-  if (options?.body) request.headers = { "content-type": "application/json" };
-  const response = await fetch(`/api${path}`, request);
-  const body = (await response.json()) as {
-    ok: boolean;
-    data: T;
-    error?: { message: string };
-  };
-  if (!body.ok) throw new Error(body.error?.message ?? "Request failed");
-  return body.data;
-}
-function messageOf(reason: unknown) {
-  return reason instanceof Error
-    ? reason.message
-    : "The operation could not be completed.";
-}
 export function App() {
   const [tab, setTab] = useState<Tab>("inbox"),
     [items, setItems] = useState<Disturbance[]>([]),
@@ -61,28 +55,18 @@ export function App() {
     [qualities, setQualities] = useState<Quality[]>([]),
     [editing, setEditing] = useState<Disturbance | null>(null),
     [filters, setFilters] = useState<InboxFilters>(emptyFilters),
-    [startingReflection, setStartingReflection] = useState(false);
+    [startingReflection, setStartingReflection] = useState(false),
+    [checking, setChecking] = useState<string | null>(null);
   const sessionRef = useRef<Session | null>(null);
   const saveQueue = useRef(Promise.resolve());
   const saveFailed = useRef(false);
+  const unsaved = useRef<SessionEdits>({});
+  const newPart = useRef<{ name: string; idempotency_key: string } | null>(
+    null,
+  );
   const startPending = useRef(false);
   const captureAttempt = useRef<{ note: string; key: string } | null>(null);
   const [capturing, setCapturing] = useState(false);
-  const loadLibrary = async <T,>(
-    path: string,
-    setter: (items: T[]) => void,
-  ) => {
-    const all: T[] = [];
-    let cursor: string | null = null;
-    do {
-      const page: { items: T[]; next_cursor: string | null } = await api(
-        `${path}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
-      );
-      all.push(...page.items);
-      cursor = page.next_cursor;
-    } while (cursor);
-    setter(all);
-  };
   const loadUnfinished = async (selected = filters) => {
     const all: Disturbance[] = [];
     let cursor: string | null = null;
@@ -107,8 +91,8 @@ export function App() {
   const refresh = () =>
     Promise.all([
       loadUnfinished(),
-      loadLibrary<Pattern>("/patterns", setPatterns),
-      loadLibrary<Quality>("/qualities", setQualities),
+      loadAll<Pattern>("/patterns").then(setPatterns),
+      loadAll<Quality>("/qualities").then(setQualities),
     ]);
   useEffect(() => {
     void refresh().catch((reason) => setError(messageOf(reason)));
@@ -138,7 +122,13 @@ export function App() {
       setCapturing(false);
     }
   };
-  const start = async (id: string) => {
+  const start = async (
+    id: string,
+    options: {
+      framework?: StartableFramework;
+      parts_work_reviewed?: boolean;
+    } = {},
+  ) => {
     if (startPending.current) return;
     startPending.current = true;
     setStartingReflection(true);
@@ -146,45 +136,87 @@ export function App() {
       await saveQueue.current;
       const started = await api<Session>(`/disturbances/${id}/start`, {
         method: "POST",
-        body: JSON.stringify({ idempotency_key: crypto.randomUUID() }),
+        body: JSON.stringify({
+          ...options,
+          idempotency_key: crypto.randomUUID(),
+        }),
       });
       saveFailed.current = false;
+      unsaved.current = {};
+      newPart.current = null;
       setError("");
       sessionRef.current = started;
       setSession(started);
+      setChecking(null);
       setTab("reflection");
     } catch (x) {
-      setError(x instanceof Error ? x.message : "Could not start");
+      if (x instanceof ApiError && x.field === "parts_work_reviewed")
+        setChecking(id);
+      else setError(x instanceof Error ? x.message : "Could not start");
     } finally {
       startPending.current = false;
       setStartingReflection(false);
     }
   };
-  const persist = (draft: Session) => {
-    sessionRef.current = draft;
-    setSession(draft);
-    const { answers, current_step } = draft;
+  const amend = (changes: Partial<Session>) => {
+    if (!sessionRef.current) return;
+    sessionRef.current = { ...sessionRef.current, ...changes };
+    setSession(sessionRef.current);
+  };
+  /** Creates the part being added, then chooses it for this reflection. */
+  const addPending = async () => {
+    const adding = newPart.current;
+    if (!adding) return;
+    const { id } = await send<Part>("/parts", "POST", adding);
+    if (newPart.current !== adding) return;
+    newPart.current = null;
+    amend({ part_id: id });
+    unsaved.current = { ...unsaved.current, part_id: id };
+  };
+  /** Sends every edit not yet saved, so one that failed goes out again. */
+  const saveEdits = () => {
     saveQueue.current = saveQueue.current.then(async () => {
+      const id = sessionRef.current?.id;
+      let sending: SessionEdits = {};
+      if (!id) return;
       try {
-        await api(`/sessions/${draft.id}`, {
+        await addPending();
+        sending = unsaved.current;
+        unsaved.current = {};
+        if (!Object.keys(sending).length) return;
+        const { caution } = await api<Session>(`/sessions/${id}`, {
           method: "PATCH",
-          body: JSON.stringify({ answers, current_step }),
+          body: JSON.stringify(sending),
         });
+        amend({ caution });
         saveFailed.current = false;
         setError("");
       } catch (reason) {
+        unsaved.current = { ...sending, ...unsaved.current };
         saveFailed.current = true;
         setError(`Reflection edits have not been saved. ${messageOf(reason)}`);
       }
     });
+  };
+  const edit = (changes: SessionEdits) => {
+    amend(changes);
+    unsaved.current = { ...unsaved.current, ...changes };
+    saveEdits();
+  };
+  const choosePart = (part_id: string | null) => {
+    newPart.current = null;
+    edit({ part_id });
+  };
+  const addPart = (name: string) => {
+    newPart.current = { name, idempotency_key: crypto.randomUUID() };
+    saveEdits();
   };
   const save = (step: number, value: string) => {
     const current = sessionRef.current;
     if (!current || (current.answers[step - 1] ?? "") === value) return;
     const answers = [...current.answers];
     answers[step - 1] = value || null;
-    const last = answers.length;
-    persist({ ...current, answers, current_step: Math.min(last, step + 1) });
+    edit({ answers, current_step: Math.min(answers.length, step + 1) });
   };
   const navigate = async (destination: Tab) => {
     if (tab === "reflection" && session) {
@@ -227,6 +259,7 @@ export function App() {
             "inbox",
             "capture",
             "reflection",
+            "parts",
             "patterns",
             "qualities",
             "history",
@@ -431,9 +464,26 @@ export function App() {
                     >
                       Begin or resume reflection
                     </button>
+                    <button
+                      disabled={startingReflection}
+                      onClick={() => void start(x.id, { framework: "ifs" })}
+                    >
+                      Meet the part behind this
+                    </button>
                   </div>
                 </article>
               ))
+            )}
+            {checking && (
+              <TherapistCheck
+                onLeave={() => setChecking(null)}
+                onContinue={() =>
+                  void start(checking, {
+                    framework: "ifs",
+                    parts_work_reviewed: true,
+                  })
+                }
+              />
             )}
             {editing && (
               <DisturbanceEditor
@@ -491,18 +541,26 @@ export function App() {
                     </label>
                   </div>
                 ))}
+                {session.framework === "ifs" && (
+                  <PartPicker
+                    value={session.part_id}
+                    onChoose={choosePart}
+                    onAdd={addPart}
+                    onError={setError}
+                  />
+                )}
                 <div className="actions">
                   <button onClick={() => void navigate("inbox")}>
                     Pause and exit
                   </button>
                   {saveFailed.current && (
                     <>
-                      <button onClick={() => persist(session)}>
-                        Retry save
-                      </button>
+                      <button onClick={saveEdits}>Retry save</button>
                       <button
                         onClick={() => {
                           saveFailed.current = false;
+                          unsaved.current = {};
+                          newPart.current = null;
                           sessionRef.current = null;
                           setSession(null);
                           setError("");
@@ -524,6 +582,7 @@ export function App() {
             )}
           </section>
         )}
+        {tab === "parts" && <Parts onError={setError} />}
         {tab === "patterns" && (
           <Library
             title="Patterns"
@@ -570,6 +629,7 @@ export function App() {
             <History onError={setError} />
           </section>
         )}
+        {tab === "settings" && <ApproachPreference onError={setError} />}
         {tab === "settings" && (
           <Settings
             onError={setError}
@@ -584,6 +644,7 @@ export function App() {
               setSession(null);
               sessionRef.current = null;
               setEditing(null);
+              setChecking(null);
             }}
           />
         )}
@@ -599,6 +660,18 @@ export function App() {
               present.
             </p>
             <p>You may stop, close, or leave any reflection at any time.</p>
+            <h3>Meeting a part</h3>
+            <p>
+              A disturbance can be a trailhead: follow it inward and there is
+              often a part of you behind it, working hard to protect you. These
+              questions are for getting to know that protector. If it is
+              guarding someone young and hurt, leave them be here, and meet them
+              with a trained therapist.
+            </p>
+            <p>
+              If you feel more flooded than curious, stop. Open your eyes, name
+              five things you can see, and go and find a person.
+            </p>
           </section>
         )}
       </main>
@@ -610,7 +683,8 @@ export function App() {
         >
           Scott Britton&apos;s Freedom Log and Re-Patterning practice
         </a>
-        . No endorsement claimed.
+        , with parts work informed by Richard Schwartz&apos;s Internal Family
+        Systems. No endorsement claimed.
       </footer>
     </>
   );

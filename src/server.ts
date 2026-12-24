@@ -234,6 +234,31 @@ export function buildApp(service: FreedomService = createService()) {
   app.delete("/api/patterns/:id", async (request) =>
     ok(service.deleteLibrary("pattern", (request.params as { id: string }).id)),
   );
+  app.get("/api/parts", async (request) => {
+    const { limit, cursor } = queryOptions(
+      request.query as Record<string, unknown>,
+    );
+    return ok(service.parts.list(true, limit, cursor));
+  });
+  app.post("/api/parts", async (request) => {
+    const { idempotency_key, ...input } = request.body as Record<
+      string,
+      unknown
+    >;
+    return ok(service.parts.create(input, String(idempotency_key ?? "")));
+  });
+  app.patch("/api/parts/:id", async (request) =>
+    ok(
+      service.parts.update((request.params as { id: string }).id, request.body),
+    ),
+  );
+  app.delete("/api/parts/:id", async (request) =>
+    ok(service.parts.delete((request.params as { id: string }).id)),
+  );
+  app.get("/api/preferences", async () => ok(service.preferences.get()));
+  app.patch("/api/preferences", async (request) =>
+    ok(service.preferences.update(request.body)),
+  );
   app.get("/api/qualities", async (request) => {
     const q = request.query as { cursor?: string; limit?: number };
     return ok(service.listLibrary("quality", true, q.limit, q.cursor));

@@ -42,6 +42,8 @@ export interface PartJournal {
     next: Row,
   ): void;
   requireDisturbance(id: string): void;
+  /** Whether this person wants guesses when a part is named. */
+  offersNames(): boolean;
 }
 
 const contentFields = [
@@ -160,6 +162,15 @@ export class PartLibrary {
     return { id, deleted: true };
   }
 
+  /** The parts a disturbance has led to. */
+  behind(disturbanceId: string): Array<Pick<Part, "id" | "name">> {
+    return this.db
+      .prepare(
+        "SELECT p.id,p.name FROM disturbance_parts t JOIN parts p ON p.id=t.part_id WHERE t.disturbance_id=? ORDER BY t.created_at,p.id",
+      )
+      .all(disturbanceId) as Array<Pick<Part, "id" | "name">>;
+  }
+
   /** Mark a disturbance as a trailhead to a part, or change the link's note. */
   link(
     disturbanceId: string,
@@ -208,7 +219,10 @@ export class PartLibrary {
         "SELECT * FROM parts WHERE id<>? AND status='active' ORDER BY name,id",
       )
       .all(id) as Row[];
-    return inviteName(part, others.map(partFromRow), guesses);
+    return inviteName(part, others.map(partFromRow), {
+      guesses,
+      mayGuess: this.journal.offersNames(),
+    });
   }
 
   /** Remember name guesses the person turned down. */

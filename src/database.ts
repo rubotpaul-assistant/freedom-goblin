@@ -32,6 +32,7 @@ export function openDatabase(filename: string): Sqlite {
   addParts(db);
   addDeclinedNames(db);
   addSessionPart(db);
+  addPreferences(db);
   return db;
 }
 
@@ -79,4 +80,12 @@ function addSessionPart(db: Sqlite): void {
       "ALTER TABLE sessions ADD COLUMN part_id TEXT REFERENCES parts(id) ON DELETE SET NULL",
     );
   db.exec("INSERT OR IGNORE INTO migrations(version) VALUES(5)");
+}
+
+/** Migration 6: one row of preferences per journal. */
+function addPreferences(db: Sqlite): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS preferences(id INTEGER PRIMARY KEY CHECK(id=1),approach TEXT NOT NULL,naming TEXT NOT NULL,parts_show_up_as TEXT,notes TEXT,updated_at TEXT NOT NULL);
+    INSERT OR IGNORE INTO migrations(version) VALUES(6);
+  `);
 }

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDatabase, type Sqlite } from "../src/database.js";
-import { DomainError, type Session } from "../src/domain.js";
+import { DomainError, type Preferences, type Session } from "../src/domain.js";
 import { guideFor, ifsPrompt } from "../src/ifs-guide.js";
 import {
   exileCaution,
@@ -16,9 +16,11 @@ import { FreedomService } from "../src/service.js";
 
 let db: Sqlite;
 let service: FreedomService;
+let prefs: Preferences;
 beforeEach(() => {
   db = openDatabase(":memory:");
   service = new FreedomService(db, mkdtempSync(join(tmpdir(), "freedom-ifs-")));
+  prefs = service.preferences.get();
 });
 const capture = (key = "one") =>
   service.createDisturbance({ raw_note: "Missed the bus" }, key).record;
@@ -189,8 +191,8 @@ describe("the guide for whoever runs it", () => {
   it("sends the whole prompt at the start and one step after that", () => {
     const session = startIfs(capture().id);
 
-    const start = guideFor(session, true)!;
-    const later = guideFor({ ...session, current_step: 7 }, false)!;
+    const start = guideFor(session, prefs, true)!;
+    const later = guideFor({ ...session, current_step: 7 }, prefs, false)!;
 
     expect(start.prompt).toBe(ifsPrompt);
     expect(start.current_step.step).toBe("Arrive");
@@ -203,15 +205,17 @@ describe("the guide for whoever runs it", () => {
 
     const names = session.steps.map(
       (_, index) =>
-        guideFor({ ...session, current_step: index + 1 }, false)!.current_step
-          .step,
+        guideFor({ ...session, current_step: index + 1 }, prefs, false)!
+          .current_step.step,
     );
 
     expect(names).toEqual(session.steps.map((step) => step.name));
   });
 
   it("has nothing to add to other frameworks", () => {
-    expect(guideFor(service.startSession(capture().id), true)).toBeNull();
+    expect(
+      guideFor(service.startSession(capture().id), prefs, true),
+    ).toBeNull();
   });
 
   it("keeps the limits that make this safe to offer", () => {

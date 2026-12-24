@@ -81,13 +81,26 @@ function sortGuesses(part: Part, others: Part[], guesses: string[]) {
   return { offers, left_out };
 }
 
+export interface GuessOptions {
+  guesses?: string[] | undefined;
+  mayGuess?: boolean;
+}
+
 /** Compose the words that invite a name for `part`. Saves nothing. */
 export function inviteName(
   part: Part,
   others: Part[],
-  guesses: string[] = [],
+  { guesses = [], mayGuess = true }: GuessOptions = {},
 ): NameInvitation {
-  const { offers, left_out } = sortGuesses(part, others, guesses);
+  const { offers, left_out } = mayGuess
+    ? sortGuesses(part, others, guesses)
+    : {
+        offers: [],
+        left_out: guesses.map((name) => ({
+          name,
+          reason: "They prefer to be asked without guesses.",
+        })),
+      };
   const unnamed = "It can also stay unnamed for now.";
   return {
     part_id: part.id,

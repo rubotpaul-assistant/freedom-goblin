@@ -77,6 +77,18 @@ describe("inviting a part's name", () => {
     expect(invitation.offers).toEqual([]);
   });
 
+  it("asks without guesses when that is what they prefer", () => {
+    service.preferences.update({ naming: "open" });
+
+    expect(service.parts.inviteName(id, ["Clock"])).toMatchObject({
+      offers: [],
+      left_out: [
+        { name: "Clock", reason: "They prefer to be asked without guesses." },
+      ],
+      say_if_nothing_comes: "That's fine. It can also stay unnamed for now.",
+    });
+  });
+
   it("saves nothing when it invites", () => {
     const before = service.parts.get(id);
     service.parts.inviteName(id, ["Clock"]);
