@@ -49,7 +49,7 @@ export function pageHtml(): Promise<string> {
 }
 
 /** Make a title fit one row, cutting a long one at a word. */
-function shorten(title: string | null): string {
+export function shorten(title: string | null): string {
   const whole = (title ?? "").replace(/\s+/g, " ").trim();
   if (!whole) return "Untitled moment";
   const letters = [...whole];

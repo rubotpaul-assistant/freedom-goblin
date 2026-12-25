@@ -28,6 +28,7 @@ import {
   type Quality,
   type Session,
 } from "./domain.js";
+import { historyStart, type CompletedMoment } from "./history.js";
 import {
   approachOptions,
   suggestApproach,
@@ -525,6 +526,38 @@ export class FreedomService {
       open: titles(open, now),
       done: titles(done),
     };
+  }
+  /**
+   * The past year of integrated and closed moments, newest first, with only
+   * their titles and when they were completed.
+   *
+   * Finishing a reflection records its own time. Closing doesn't: the time is
+   * the moment's last change, and only while it is still closed and no edit has
+   * come after. Otherwise it is the last finished reflection, if there was one,
+   * or null, and then the moment comes last.
+   */
+  completedMoments(): CompletedMoment[] {
+    return this.db
+      .prepare(
+        `WITH completed AS (
+          SELECT id,title,status,updated_at,CASE status WHEN 'archived' THEN archived_from ELSE status END AS outcome FROM disturbances
+        ), reflections AS (
+          SELECT disturbance_id,MAX(completed_at) AS last FROM sessions WHERE status='completed' GROUP BY disturbance_id
+        ), edits AS (
+          SELECT entity_id,MAX(changed_at) AS last FROM revisions WHERE entity_type='disturbance' GROUP BY entity_id
+        ), moments AS (
+          SELECT id,title,updated_at,CASE
+            WHEN outcome='closed' AND status='closed' AND (edits.last IS NULL OR edits.last < updated_at) THEN updated_at
+            ELSE reflections.last
+          END AS at
+          FROM completed
+          LEFT JOIN reflections ON disturbance_id=id
+          LEFT JOIN edits ON entity_id=id
+          WHERE outcome IN ('integrated','closed')
+        )
+        SELECT title,at FROM moments WHERE COALESCE(at,updated_at) >= ? ORDER BY at IS NULL,at DESC,id DESC`,
+      )
+      .all(historyStart(this.now())) as CompletedMoment[];
   }
   snooze(id: string, until: string | null): Disturbance {
     if (until && requireOffsetTimestamp(until, "snoozed_until") <= this.now())

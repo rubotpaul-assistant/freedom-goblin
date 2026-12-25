@@ -27,6 +27,8 @@ today before it suggests one.
 
 Ask to see your dashboard, and a chat that can draw cards shows which moments are
 still open and which you've checked off. It shows titles only, never your notes.
+The dashboard page can also open the past year of completed moments, by title and
+date.
 
 ### What it won't do
 
